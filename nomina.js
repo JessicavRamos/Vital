@@ -39,6 +39,8 @@ function nombreQuincena(qz) {
   const [a, m] = qz.inicio.split("-").map(Number);
   return `${qz.inicio.endsWith("-01") ? "Q1" : "Q2"} ${NOMBRES_MES[m - 1]} ${a}`;
 }
+// Fecha de un día en Nómina: "lunes 16 diciembre" (sin año ni "de")
+const diaNomina = (f) => new Date(String(f).slice(0, 10) + "T12:00:00").toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long" }).replace(",", "").replace(" de ", " ");
 const primeraMayuscula = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
 const esQuincenaActual = (qz) => qz.inicio === quincenaDe(hoyISO()).inicio;
 const textoMes = (mesISO) => { const [a, m] = mesISO.split("-").map(Number); return `${NOMBRES_MES[m - 1]} de ${a}`; };
@@ -130,7 +132,7 @@ async function avisosNominaHoy() {
     porPagar.forEach((p) => { const k = p.dia_pago; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(p); });
     html += [...grupos.entries()].map(([diaPago, filas]) => {
       const total = filas.reduce((s, f) => s + Number(f.total), 0);
-      const cuando = diaPago === hoyISO() ? "Hoy es día de pago" : diaPago > hoyISO() ? "Mañana es día de pago" : `Quedó pendiente el pago del ${fechaCorta(diaPago)}`;
+      const cuando = diaPago === hoyISO() ? "Hoy es día de pago" : diaPago > hoyISO() ? "Mañana es día de pago" : `Quedó pendiente el pago del ${diaNomina(diaPago)}`;
       return `<div class="aviso-nomina" role="status">
         <p>${icono("campana", { tam: 18 })} <strong>${cuando}</strong> (${esc(nombreQuincena(quincenaDe(filas[0].periodo_inicio)))}, del ${Number(filas[0].periodo_inicio.slice(8))} al ${Number(quincenaDe(filas[0].periodo_inicio).fin.slice(8))}).
           ${filas.map((f) => `${esc(f.persona)} <strong>${dinero(f.total)}</strong>`).join(", ")}. Total ${dinero(total)}.</p>
@@ -143,7 +145,7 @@ async function avisosNominaHoy() {
       incompletos.length ? (incompletos.length === 1 ? "1 turno incompleto" : `${incompletos.length} turnos incompletos`) : ""].filter(Boolean).join(" y ");
     html += `<div class="aviso-nomina alerta" role="status">
       <p>${icono("alerta", { tam: 18 })} <strong>${titulo}:</strong>
-        ${revisar.slice(0, 4).map((a) => `${esc(a.persona)} (${fechaCorta(a.fecha)})`).join(", ")}${revisar.length > 4 ? "…" : ""}. Revísalos en Nómina para poder pagar.</p>
+        ${revisar.slice(0, 4).map((a) => `${esc(a.persona)} (${diaNomina(a.fecha)})`).join(", ")}${revisar.length > 4 ? "…" : ""}. Revísalos en Nómina para poder pagar.</p>
       <a class="btn chico alt" href="#/nomina" data-vista-nomina="marcaciones">${sinSalida.length ? "Completar" : "Revisar"}</a></div>`;
   }
   caja.innerHTML = html;
@@ -197,7 +199,7 @@ async function pintarAlertasNomina() {
     if (!$("#nm-alertas")) return;
     caja.innerHTML = alertas.length ? `<div class="aviso-nomina alerta" role="status"><div>
       <p>${icono("alerta", { tam: 18 })} <strong>Para revisar</strong></p>
-      <ul class="lista-alertas">${alertas.map((a) => `<li>${fechaCorta(a.fecha)} · <strong>${esc(a.persona)}</strong>: ${esc(a.detalle)}
+      <ul class="lista-alertas">${alertas.map((a) => `<li>${primeraMayuscula(diaNomina(a.fecha))} · <strong>${esc(a.persona)}</strong>: ${esc(a.detalle)}
         <button type="button" class="enlace pequeno" data-corregir="${a.marcacion_id}">${a.tipo === "sin_salida" ? "Completar" : a.tipo === "incompleto" ? "Revisar" : "Ver"}</button></li>`).join("")}</ul></div></div>` : "";
     $$("[data-corregir]", caja).forEach((b) => b.addEventListener("click", () => abrirCorreccion(Number(b.dataset.corregir))));
   } catch (error) { caja.innerHTML = ""; }
@@ -254,24 +256,28 @@ function htmlLiquidacion(f) {
         <span class="suave">(${dinero(t.valor)} c/u)</span></span><span>${dinero(t.subtotal)}</span></li>`).join("")}</ul>`
     : '<p class="suave">Sin turnos completos.</p>';
   const ajustes = l.ajustes.length
-    ? `<ul class="liq-lineas">${l.ajustes.map((a) => `<li><span>${esc(a.nota)} <span class="suave">· ${fechaCorta(a.fecha)}</span>
+    ? `<ul class="liq-lineas">${l.ajustes.map((a) => `<li><span>${esc(a.nota)} <span class="suave">· ${diaNomina(a.fecha)}</span>
         ${!pagada && !a.automatico ? `<button type="button" class="enlace pequeno" data-quitar-ajuste="${a.id}">Quitar</button>` : ""}</span>
         <span class="${Number(a.valor) < 0 ? "mal" : ""}">${signo(a.valor)}</span></li>`).join("")}</ul>` : "";
   const descuento = Number(l.descuento_sugerido) > 0
     ? `<details class="liq-descuento"><summary>Descuento sugerido (llegadas tarde y salidas antes): <strong>${dinero(l.descuento_sugerido)}</strong>
         ${pagada ? `<span class="suave">· ${Number(f.pago.descuento_aplicado) > 0 ? "se aplicó" : "no se aplicó"}</span>` : '<span class="suave">· tú decides si se aplica al pagar</span>'}</summary>
-        <ul class="liq-lineas">${l.descuentos.map((d) => `<li><span>${fechaCorta(d.fecha)}${d.tarde ? ` · llegó ${minutosTexto(d.tarde)} tarde` : ""}${d.temprano ? ` · salió ${minutosTexto(d.temprano)} antes` : ""}</span>
+        <ul class="liq-lineas">${l.descuentos.map((d) => `<li><span>${primeraMayuscula(diaNomina(d.fecha))}${d.tarde ? ` · llegó ${minutosTexto(d.tarde)} tarde` : ""}${d.temprano ? ` · salió ${minutosTexto(d.temprano)} antes` : ""}</span>
           <span>${dinero(d.valor)}</span></li>`).join("")}</ul></details>` : "";
   // Día por día (v26): cada día en un renglón (se lee bien en el celular):
   //   Martes 2 de diciembre  [Mañana]                      $38.000
   //   Entrada 8:00 a. m. · Salida 2:15 p. m. · 25 minutos tarde
   const ESTADO_DIA = { sin_salida: "Sin salida", incompleto: "Incompleto" };
   const hora = (f) => (f ? horaTexto(f) : "—");
+  // Jornadas: Mañana o Tarde = 1; Doble = 2. Los días sin salida o incompletos no cuentan hasta corregirlos.
+  const listaDias = Array.isArray(l.dias) ? l.dias : [];
+  const jornadas = listaDias.filter((d) => d.estado === "ok").reduce((n, d) => n + (d.clase === "doble" ? 2 : 1), 0);
+  const porRevisar = listaDias.filter((d) => d.estado !== "ok").length;
   const dias = Array.isArray(l.dias) && l.dias.length
-    ? `<details class="liq-dias" open><summary>Días trabajados (${l.dias.length})</summary>
+    ? `<details class="liq-dias"><summary>Jornadas trabajadas (${jornadas})${porRevisar ? ` <span class="mal">· ${porRevisar} por revisar</span>` : ""}</summary>
         <ul class="dias-lista">${l.dias.map((d) => `<li class="dia-fila${d.estado === "ok" ? "" : " dia-revisar"}">
           <div class="dia-izq">
-            <div class="dia-titulo"><span class="dia-fecha">${esc(primeraMayuscula(diaTexto(d.fecha).replace(",", "")))}</span>
+            <div class="dia-titulo"><span class="dia-fecha">${esc(primeraMayuscula(diaNomina(d.fecha)))}</span>
               ${d.turno ? `<span class="turno-pill ${esc(d.clase || "otro")}">${esc(d.turno)}</span>` : '<span class="suave">Sin turno</span>'}
               ${estado.conSedes && d.sede ? `<span class="suave">${esc(d.sede)}</span>` : ""}</div>
             <div class="dia-horas">Entrada ${esc(hora(d.llegada))} · Salida ${esc(hora(d.salida))}${d.tarde ? ` · <span class="mal">${esc(minutosTexto(d.tarde))} tarde</span>` : ""}${d.temprano ? ` · <span class="mal">salió ${esc(minutosTexto(d.temprano))} antes</span>` : ""}</div>

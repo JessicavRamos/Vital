@@ -8,6 +8,11 @@
 -- Requiere v22 (fecha de nacimiento). Se puede ejecutar más de una vez.
 -- Primero en vital-pruebas; después en producción.
 -- =====================================================================
+-- Revisa que la base ya tenga la versión anterior (si no, se detiene sin cambiar nada)
+do $$ begin
+  if not (exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'mascotas' and column_name = 'fecha_nacimiento')) then raise exception 'Falta v22 (precio bebé y fecha de nacimiento): corre primero sql-v22-precio-bebe.sql y después este.'; end if;
+end $$;
+
 begin;
 
 -- 1) Mensaje propio de cada empresa (vacío = el de Vital)

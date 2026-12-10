@@ -6,6 +6,11 @@
 -- Además, la liquidación de cada persona trae la lista de sus días (fecha, turno, entrada, salida y valor de cada día).
 -- Requiere v24. Se puede ejecutar más de una vez. Primero en vital-pruebas; después en producción.
 -- =====================================================================
+-- Revisa que la base ya tenga la versión anterior (si no, se detiene sin cambiar nada)
+do $$ begin
+  if not (exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'marcaciones' and column_name = 'incompleta')) then raise exception 'Falta v24 (turnos incompletos): corre primero sql-v24-turnos-incompletos.sql y después este.'; end if;
+end $$;
+
 begin;
 
 create or replace function public.duracion_texto(p_min integer)

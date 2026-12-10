@@ -110,10 +110,13 @@ test.describe("Liquidación de la quincena", () => {
     await preparar(page);
     await ir(page, "nomina");
     const dias = page.locator('.liquidacion', { hasText: "Andrés" }).locator(".liq-dias");
-    await expect(dias.locator("summary")).toHaveText("Días trabajados (3)");
+    // Siempre cerrado; cuenta jornadas: Mañana 1 + Doble 2 + Mañana 1 = 4
+    await expect(dias).not.toHaveAttribute("open", "");
+    await expect(dias.locator("summary")).toHaveText("Jornadas trabajadas (4)");
+    await dias.locator("summary").click();
     const filas = dias.locator(".dia-fila");
     await expect(filas).toHaveCount(3);
-    const [d1, d2] = await page.evaluate(() => { const q = quincenaDe(hoyISO()); return [q.inicio, sumarDias(q.inicio, 1)].map((f) => { const t = diaTexto(f).replace(",", ""); return t.charAt(0).toUpperCase() + t.slice(1); }); });
+    const [d1, d2] = await page.evaluate(() => { const q = quincenaDe(hoyISO()); return [q.inicio, sumarDias(q.inicio, 1)].map((f) => { const t = diaNomina(f); return t.charAt(0).toUpperCase() + t.slice(1); }); });
     await expect(filas.nth(0).locator(".dia-fecha")).toHaveText(d1);
     await expect(filas.nth(0).locator(".turno-pill.manana")).toHaveText("Mañana");
     await expect(filas.nth(0).locator(".dia-horas")).toContainText(/Entrada 8:00\sa\.\s?m\. · Salida 2:15\sp\.\s?m\./);
@@ -135,6 +138,12 @@ test.describe("Liquidación de la quincena", () => {
     await page.selectOption("#nm-quincena", qAnterior);
     await page.getByRole("button", { name: "Ir a la actual" }).click();
     await expect(page.locator("#nm-quincena option:checked")).toContainText("actual");
+  });
+
+  test("v26: fechas de nómina como 'miércoles 16 diciembre'", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "nomina");
+    expect(await page.evaluate(() => ["2026-12-16", "2026-11-30", "2027-01-04"].map(diaNomina))).toEqual(["miércoles 16 diciembre", "lunes 30 noviembre", "lunes 4 enero"]);
   });
 
   test("v26: nombres de quincena", async ({ page }) => {
@@ -188,10 +197,13 @@ test.describe("Liquidación de la quincena", () => {
     await preparar(page);
     await ir(page, "nomina", "sinsalida");
     await expect(page.locator("#nm-alertas")).toContainText("no marcó salida");
+    // Fechas de las alertas como "Lunes 16 diciembre"
+    await expect(page.locator("#nm-alertas li").first()).toContainText(/^(Lunes|Martes|Miércoles|Jueves|Viernes|Sábado|Domingo) \d{1,2} (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre) · /);
     const qAnterior = await page.evaluate(() => quincenaAnterior(quincenaDe(hoyISO())).inicio);
     await page.selectOption("#nm-quincena", qAnterior);
     const andres = page.locator('.liquidacion', { hasText: "Andrés" });
     await expect(andres).toContainText("1 día sin salida");
+    await expect(andres.locator(".liq-dias summary")).toContainText("· 1 por revisar");
     await expect(andres.getByRole("button", { name: "Ya le pagamos" })).toBeDisabled();
     await page.locator("#nm-alertas").getByRole("button", { name: "Completar" }).click();
     await page.fill("#co-salida", "14:15");

@@ -134,3 +134,9 @@ Característica: Quincena y detalle por persona
     Y "Martes 1 de diciembre" con el turno "Mañana", "Entrada 8:00 a. m. · Salida 2:15 p. m." y "$38.000"
     Y debajo del total "Descontando llegadas tarde y salidas antes ($1.000): $145.000"
 ```
+
+### Ajustes de lectura (v26)
+
+- El detalle de cada persona se llama **Jornadas trabajadas (N)** y siempre aparece **cerrado** (se abre con un clic). Mañana o Tarde = 1 jornada; Doble = 2. Los días sin salida o incompletos no suman hasta corregirlos y se muestran como "· 1 por revisar".
+- Mañana y Tarde tienen el mismo color; Doble, otro.
+- Las fechas de días en Nómina (alertas, días trabajados, descuentos, ajustes, avisos de Hoy) se escriben así: **"lunes 16 diciembre"**. Ej.: "Miércoles 9 diciembre · Jessica Viviana: Llegó 2 horas tarde."

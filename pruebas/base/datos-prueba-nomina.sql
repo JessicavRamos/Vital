@@ -1,10 +1,13 @@
 -- =====================================================================
 -- DATOS DE PRUEBA DE NÓMINA · SOLO PARA vital-pruebas (NUNCA en la base real)
--- Christian: Q2 noviembre y Q1 diciembre PAGADAS.
--- Valentina: Q2 noviembre y Q1 diciembre PENDIENTES (en Q1 deja 1 día sin salida para probar).
--- Viviana:   Q2 noviembre PAGADA y Q1 diciembre PENDIENTE (con 1 turno incompleto para probar).
+-- Carga días a TODAS las personas de la empresa, cada una con un caso distinto:
+--   A · Christian:  Q2 noviembre y Q1 diciembre PAGADAS.
+--   B · Valentina:  Q2 noviembre y Q1 diciembre PENDIENTES (en Q1, 1 día sin salida y un bono de $10.000).
+--   C · Viviana:    Q2 noviembre PAGADA; Q1 diciembre PENDIENTE (con 1 turno incompleto).
+--   D · Las demás (ej. Jessica Viviana): Q2 noviembre PAGADA con descuento; Q1 diciembre PENDIENTE y lista
+--       para pagar, con un adelanto de −$20.000.
 -- Días con horario cumplido, llegadas tarde, salidas antes, dobles, tardes, mañanas y otra sede.
--- Antes de cargar BORRA la nómina de esas tres personas del 16 de noviembre al 31 de diciembre
+-- Antes de cargar BORRA la nómina de todas las personas de la empresa del 16 de noviembre al 31 de diciembre
 -- (marcaciones, pagos y ajustes), para poder correrlo varias veces. No toca el día de hoy en adelante
 -- de las marcaciones (solo hasta el 9 de diciembre).
 -- Si una quincena no tenía valor de turno (los valores empezaban el 1/12), agrega el mismo valor desde el 16/11.
@@ -18,7 +21,7 @@ declare
   c_valentina    text := '%valen%';
   -- ===================================================================
   v_neg bigint; v_sede bigint; v_sede2 bigint; v_viv uuid; v_chr uuid; v_val uuid; v_n int;
-  v_id bigint; r record;
+  v_id bigint; r record; per record;
 begin
   select id into v_viv from public.perfiles where lower(correo) = lower(c_correo_admin);
   if v_viv is null then raise exception 'No encontré el perfil con correo %', c_correo_admin; end if;
@@ -35,10 +38,10 @@ begin
     raise exception 'La sede % no tiene turnos. Corre primero sql-v20-nomina.sql.', v_sede;
   end if;
 
-  -- 1) Limpia lo de prueba anterior de estas tres personas
-  delete from public.nomina_ajustes where usuario_id in (v_viv, v_chr, v_val) and fecha between '2026-11-16' and '2026-12-31';
-  delete from public.nomina_pagos   where usuario_id in (v_viv, v_chr, v_val) and periodo_inicio in ('2026-11-16', '2026-12-01');
-  delete from public.marcaciones    where usuario_id in (v_viv, v_chr, v_val) and fecha between '2026-11-16' and '2026-12-09';
+  -- 1) Limpia lo de prueba anterior de toda la empresa en esas fechas
+  delete from public.nomina_ajustes where negocio_id = v_neg and fecha between '2026-11-16' and '2026-12-31';
+  delete from public.nomina_pagos   where negocio_id = v_neg and periodo_inicio in ('2026-11-16', '2026-12-01');
+  delete from public.marcaciones    where negocio_id = v_neg and fecha between '2026-11-16' and '2026-12-09';
 
   -- 2) Valores de turno desde el 16/11 (si no había), iguales al primero que tenga cada turno
   insert into public.turnos_valores (negocio_id, turno_id, valor, desde, creado_por)
@@ -48,72 +51,96 @@ begin
      and exists (select 1 from public.turnos_valores v where v.turno_id = t.id)
      and not exists (select 1 from public.turnos_valores v where v.turno_id = t.id and v.desde <= '2026-11-16');
 
-  -- 3) Marcaciones: (persona, día, entrada, salida o null = sin salida, sede)
+  -- 3) Marcaciones por caso: (caso, día, entrada, salida o null = sin salida, ¿otra sede?)
+  for per in
+    select p.id, case when p.id = v_chr then 'A' when p.id = v_val then 'B' when p.id = v_viv then 'C' else 'D' end as caso
+      from public.perfiles p where p.negocio_id = v_neg
+  loop
   for r in
     select * from (values
       -- Christian · Q2 noviembre
-      (v_chr, date '2026-11-16', time '08:00', time '14:15', v_sede),   -- Mañana, cumplió
-      (v_chr, '2026-11-17', '14:15', '21:00', v_sede),                 -- Tarde, cumplió
-      (v_chr, '2026-11-18', '08:25', '14:15', v_sede),                 -- Mañana, 25 min tarde
-      (v_chr, '2026-11-19', '09:00', '21:00', v_sede),                 -- Doble, cumplió
-      (v_chr, '2026-11-21', '14:40', '21:00', v_sede),                 -- Tarde, 25 min tarde
-      (v_chr, '2026-11-23', '08:00', '13:45', v_sede),                 -- Mañana, salió 30 min antes
-      (v_chr, '2026-11-25', '09:10', '20:50', v_sede),                 -- Doble, 10 y 10 (dentro de la gracia)
-      (v_chr, '2026-11-27', '08:05', '14:15', v_sede),                 -- Mañana, 5 min (gracia)
-      (v_chr, '2026-11-28', '14:15', '21:00', v_sede2),                -- Tarde en la otra sede
+      ('A', date '2026-11-16', time '08:00', time '14:15', false),   -- Mañana, cumplió
+      ('A', '2026-11-17', '14:15', '21:00', false),                 -- Tarde, cumplió
+      ('A', '2026-11-18', '08:25', '14:15', false),                 -- Mañana, 25 min tarde
+      ('A', '2026-11-19', '09:00', '21:00', false),                 -- Doble, cumplió
+      ('A', '2026-11-21', '14:40', '21:00', false),                 -- Tarde, 25 min tarde
+      ('A', '2026-11-23', '08:00', '13:45', false),                 -- Mañana, salió 30 min antes
+      ('A', '2026-11-25', '09:10', '20:50', false),                 -- Doble, 10 y 10 (dentro de la gracia)
+      ('A', '2026-11-27', '08:05', '14:15', false),                 -- Mañana, 5 min (gracia)
+      ('A', '2026-11-28', '14:15', '21:00', true),                -- Tarde en la otra sede
       -- Christian · Q1 diciembre
-      (v_chr, '2026-12-01', '08:00', '14:15', v_sede),
-      (v_chr, '2026-12-02', '09:00', '21:00', v_sede),
-      (v_chr, '2026-12-03', '15:30', '21:00', v_sede),                 -- Tarde, 1 hora y 15 tarde (alerta)
-      (v_chr, '2026-12-04', '08:12', '14:15', v_sede),                 -- 12 min tarde
-      (v_chr, '2026-12-05', '14:15', '20:30', v_sede),                 -- salió 30 min antes
-      (v_chr, '2026-12-06', '09:45', '21:00', v_sede),                 -- Doble, 45 min tarde
-      (v_chr, '2026-12-08', '07:55', '14:20', v_sede),                 -- llegó antes, cumplió
-      (v_chr, '2026-12-09', '14:15', '21:00', v_sede),
+      ('A', '2026-12-01', '08:00', '14:15', false),
+      ('A', '2026-12-02', '09:00', '21:00', false),
+      ('A', '2026-12-03', '15:30', '21:00', false),                 -- Tarde, 1 hora y 15 tarde (alerta)
+      ('A', '2026-12-04', '08:12', '14:15', false),                 -- 12 min tarde
+      ('A', '2026-12-05', '14:15', '20:30', false),                 -- salió 30 min antes
+      ('A', '2026-12-06', '09:45', '21:00', false),                 -- Doble, 45 min tarde
+      ('A', '2026-12-08', '07:55', '14:20', false),                 -- llegó antes, cumplió
+      ('A', '2026-12-09', '14:15', '21:00', false),
       -- Valentina · Q2 noviembre (pendiente, se puede pagar)
-      (v_val, '2026-11-16', '14:15', '21:00', v_sede),
-      (v_val, '2026-11-18', '08:40', '14:15', v_sede),                 -- 40 min tarde
-      (v_val, '2026-11-20', '09:00', '21:00', v_sede),                 -- Doble
-      (v_val, '2026-11-22', '08:00', '12:30', v_sede),                 -- salió 1 hora y 45 antes
-      (v_val, '2026-11-24', '14:15', '21:00', v_sede),
-      (v_val, '2026-11-26', '08:00', '14:15', v_sede),
-      (v_val, '2026-11-29', '16:30', '21:00', v_sede),                 -- 2 horas y 15 tarde (alerta)
+      ('B', '2026-11-16', '14:15', '21:00', false),
+      ('B', '2026-11-18', '08:40', '14:15', false),                 -- 40 min tarde
+      ('B', '2026-11-20', '09:00', '21:00', false),                 -- Doble
+      ('B', '2026-11-22', '08:00', '12:30', false),                 -- salió 1 hora y 45 antes
+      ('B', '2026-11-24', '14:15', '21:00', false),
+      ('B', '2026-11-26', '08:00', '14:15', false),
+      ('B', '2026-11-29', '16:30', '21:00', false),                 -- 2 horas y 15 tarde (alerta)
       -- Valentina · Q1 diciembre (pendiente, con un día sin salida: no deja pagar hasta completarlo)
-      (v_val, '2026-12-01', '14:15', '21:00', v_sede),
-      (v_val, '2026-12-02', '08:20', '14:15', v_sede),                 -- 20 min tarde
-      (v_val, '2026-12-03', '09:00', '21:00', v_sede),
-      (v_val, '2026-12-04', '08:00', null,    v_sede),                 -- SIN SALIDA
-      (v_val, '2026-12-06', '14:15', '21:00', v_sede),
-      (v_val, '2026-12-07', '09:30', '14:15', v_sede),                 -- 1 hora y media tarde (alerta)
-      (v_val, '2026-12-09', '09:00', '20:00', v_sede),                 -- Doble, salió 1 hora antes
+      ('B', '2026-12-01', '14:15', '21:00', false),
+      ('B', '2026-12-02', '08:20', '14:15', false),                 -- 20 min tarde
+      ('B', '2026-12-03', '09:00', '21:00', false),
+      ('B', '2026-12-04', '08:00', null,    false),                 -- SIN SALIDA
+      ('B', '2026-12-06', '14:15', '21:00', false),
+      ('B', '2026-12-07', '09:30', '14:15', false),                 -- 1 hora y media tarde (alerta)
+      ('B', '2026-12-09', '09:00', '20:00', false),                 -- Doble, salió 1 hora antes
       -- Viviana · Q2 noviembre (se paga abajo)
-      (v_viv, '2026-11-17', '08:00', '14:15', v_sede),
-      (v_viv, '2026-11-19', '14:15', '21:00', v_sede),
-      (v_viv, '2026-11-21', '09:00', '21:00', v_sede),
-      (v_viv, '2026-11-24', '08:15', '14:15', v_sede),                 -- 15 min tarde
-      (v_viv, '2026-11-26', '14:15', '20:00', v_sede),                 -- salió 1 hora antes
-      (v_viv, '2026-11-28', '08:00', '14:15', v_sede),
+      ('C', '2026-11-17', '08:00', '14:15', false),
+      ('C', '2026-11-19', '14:15', '21:00', false),
+      ('C', '2026-11-21', '09:00', '21:00', false),
+      ('C', '2026-11-24', '08:15', '14:15', false),                 -- 15 min tarde
+      ('C', '2026-11-26', '14:15', '20:00', false),                 -- salió 1 hora antes
+      ('C', '2026-11-28', '08:00', '14:15', false),
       -- Viviana · Q1 diciembre (pendiente, con un turno incompleto para revisar)
-      (v_viv, '2026-12-01', '09:00', '21:00', v_sede),
-      (v_viv, '2026-12-02', '08:00', '09:30', v_sede),                 -- INCOMPLETO (menos de la mitad)
-      (v_viv, '2026-12-03', '14:30', '21:00', v_sede),                 -- 15 min tarde
-      (v_viv, '2026-12-05', '08:00', '14:15', v_sede),
-      (v_viv, '2026-12-07', '14:15', '21:00', v_sede),
-      (v_viv, '2026-12-08', '09:20', '21:00', v_sede),                 -- Doble, 20 min tarde
-      (v_viv, '2026-12-09', '08:00', '14:15', v_sede)
-    ) as x(usuario, fecha, entra, sale, sede)
+      ('C', '2026-12-01', '09:00', '21:00', false),
+      ('C', '2026-12-02', '08:00', '09:30', false),                 -- INCOMPLETO (menos de la mitad)
+      ('C', '2026-12-03', '14:30', '21:00', false),                 -- 15 min tarde
+      ('C', '2026-12-05', '08:00', '14:15', false),
+      ('C', '2026-12-07', '14:15', '21:00', false),
+      ('C', '2026-12-08', '09:20', '21:00', false),                 -- Doble, 20 min tarde
+      ('C', '2026-12-09', '08:00', '14:15', false),
+      -- Caso D · Q2 noviembre (se paga con descuento)
+      ('D', '2026-11-16', '09:00', '21:00', false),                    -- Doble
+      ('D', '2026-11-18', '14:30', '21:00', false),                    -- 15 min tarde
+      ('D', '2026-11-20', '08:00', '14:15', false),
+      ('D', '2026-11-23', '14:15', '19:45', false),                    -- salió 1 hora y 15 antes
+      ('D', '2026-11-25', '08:50', '14:15', false),                    -- 50 min tarde
+      ('D', '2026-11-27', '09:00', '21:00', false),
+      ('D', '2026-11-30', '08:00', '14:15', false),
+      -- Caso D · Q1 diciembre (pendiente, se puede pagar)
+      ('D', '2026-12-01', '08:00', '14:15', false),
+      ('D', '2026-12-03', '08:35', '14:15', false),                    -- 35 min tarde
+      ('D', '2026-12-04', '09:00', '21:00', false),
+      ('D', '2026-12-06', '14:15', '21:00', true),                     -- en la otra sede
+      ('D', '2026-12-08', '14:15', '20:40', false),                    -- salió 20 min antes
+      ('D', '2026-12-09', '10:00', '14:15', false)                     -- 2 horas tarde (alerta)
+    ) as x(caso, fecha, entra, sale, otra_sede)
+    where x.caso = per.caso
   loop
     insert into public.marcaciones (negocio_id, sede_id, usuario_id, fecha, llegada, salida)
-    values (v_neg, r.sede, r.usuario, r.fecha,
+    values (v_neg, case when r.otra_sede then v_sede2 else v_sede end, per.id, r.fecha,
             (r.fecha + r.entra) at time zone 'America/Bogota',
             case when r.sale is null then null else (r.fecha + r.sale) at time zone 'America/Bogota' end)
     returning id into v_id;
     if r.sale is not null then perform public.calcular_marcacion(v_id); end if;
   end loop;
+  end loop;
 
-  -- 4) Un ajuste pendiente para Valentina (bono) en Q1 diciembre
+  -- 4) Ajustes pendientes en Q1 diciembre: bono para Valentina y adelanto (−) para las del caso D
   insert into public.nomina_ajustes (negocio_id, usuario_id, fecha, valor, nota, creado_por)
   values (v_neg, v_val, '2026-12-05', 10000, 'Bono por cubrir un turno (dato de prueba)', 'Datos de prueba');
+  insert into public.nomina_ajustes (negocio_id, usuario_id, fecha, valor, nota, creado_por)
+  select v_neg, p.id, '2026-12-07', -20000, 'Adelanto de nómina (dato de prueba)', 'Datos de prueba'
+    from public.perfiles p where p.negocio_id = v_neg and p.id not in (v_chr, v_val, v_viv);
 
   -- 5) Pagos: se hacen "como Viviana" con la misma función de la pantalla (quedan congelados igual)
   perform set_config('request.jwt.claim.sub', v_viv::text, true);
@@ -121,6 +148,9 @@ begin
   perform public.pagar_quincena(v_chr, '2026-11-16', 'nequi', true);          -- con el descuento sugerido
   perform public.pagar_quincena(v_chr, '2026-12-01', 'efectivo', false);      -- sin descuento
   perform public.pagar_quincena(v_viv, '2026-11-16', 'transferencia', false);
+  for per in select p.id from public.perfiles p where p.negocio_id = v_neg and p.id not in (v_chr, v_val, v_viv) loop
+    perform public.pagar_quincena(per.id, '2026-11-16', 'daviplata', true);   -- caso D, con descuento
+  end loop;
   perform set_config('request.jwt.claim.sub', '', true);
   perform set_config('request.jwt.claims', '', true);
 end $$;
@@ -138,6 +168,6 @@ select p.nombre as persona,
   left join public.nomina_pagos np on np.usuario_id = m.usuario_id
         and np.periodo_inicio = case when m.fecha < '2026-12-01' then date '2026-11-16' else date '2026-12-01' end
  where m.fecha between '2026-11-16' and '2026-12-09'
-   and p.id in (select id from public.perfiles where lower(correo) = 'jessicavramosr@gmail.com' or nombre ilike '%ristian%' or nombre ilike '%valen%')
+   and p.negocio_id = (select negocio_id from public.perfiles where lower(correo) = 'jessicavramosr@gmail.com')
  group by 1, 2 order by 1, 2;
 commit;

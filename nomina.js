@@ -34,6 +34,13 @@ function textoQuincena(qz) {
   const [a, m] = qz.inicio.split("-").map(Number);
   return `${Number(qz.inicio.slice(8))} al ${Number(qz.fin.slice(8))} de ${NOMBRES_MES[m - 1]} de ${a}`;
 }
+// Nombre corto de la quincena: Q1 = del 1 al 15; Q2 = del 16 al fin de mes. Ej.: "Q1 diciembre 2026".
+function nombreQuincena(qz) {
+  const [a, m] = qz.inicio.split("-").map(Number);
+  return `${qz.inicio.endsWith("-01") ? "Q1" : "Q2"} ${NOMBRES_MES[m - 1]} ${a}`;
+}
+const primeraMayuscula = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
+const esQuincenaActual = (qz) => qz.inicio === quincenaDe(hoyISO()).inicio;
 const textoMes = (mesISO) => { const [a, m] = mesISO.split("-").map(Number); return `${NOMBRES_MES[m - 1]} de ${a}`; };
 function ultimosMeses(cuantos = 12) {
   const [a, m] = hoyISO().split("-").map(Number);
@@ -43,7 +50,14 @@ function ultimosMeses(cuantos = 12) {
   });
 }
 const signo = (v) => (Number(v) > 0 ? "+" : "−") + dinero(Math.abs(Number(v)));
-const minutosTexto = (min) => `${min} min`;
+// Menos de una hora: minutos exactos. Desde una hora: al cuarto de hora más cercano ("1 hora y media", "2 horas").
+// La base usa la misma regla (duracion_texto, v26) en las alertas.
+function minutosTexto(min) {
+  min = Math.round(Number(min) || 0);
+  if (min < 60) return `${min} ${min === 1 ? "minuto" : "minutos"}`;
+  const cuartos = Math.round(min / 15), horas = Math.floor(cuartos / 4), resto = cuartos % 4;
+  return `${horas} ${horas === 1 ? "hora" : "horas"}${["", " y 15", " y media", " y 45"][resto]}`;
+}
 
 /* =====================================================================
    MARCAR LLEGADA Y SALIDA (barra de arriba, para todos)
@@ -118,9 +132,9 @@ async function avisosNominaHoy() {
       const total = filas.reduce((s, f) => s + Number(f.total), 0);
       const cuando = diaPago === hoyISO() ? "Hoy es día de pago" : diaPago > hoyISO() ? "Mañana es día de pago" : `Quedó pendiente el pago del ${fechaCorta(diaPago)}`;
       return `<div class="aviso-nomina" role="status">
-        <p>${icono("campana", { tam: 18 })} <strong>${cuando}</strong> (quincena del ${esc(textoQuincena(quincenaDe(filas[0].periodo_inicio)))}).
+        <p>${icono("campana", { tam: 18 })} <strong>${cuando}</strong> (${esc(nombreQuincena(quincenaDe(filas[0].periodo_inicio)))}, del ${Number(filas[0].periodo_inicio.slice(8))} al ${Number(quincenaDe(filas[0].periodo_inicio).fin.slice(8))}).
           ${filas.map((f) => `${esc(f.persona)} <strong>${dinero(f.total)}</strong>`).join(", ")}. Total ${dinero(total)}.</p>
-        <a class="btn chico" href="#/nomina">Ver liquidación</a></div>`;
+        <a class="btn chico" href="#/nomina" data-quincena-nomina="${esc(filas[0].periodo_inicio)}">Ver liquidación</a></div>`;
     }).join("");
   }
   if (sinSalida.length || incompletos.length) {
@@ -134,6 +148,7 @@ async function avisosNominaHoy() {
   }
   caja.innerHTML = html;
   $$("[data-vista-nomina]", caja).forEach((a) => a.addEventListener("click", () => { estado.vistaNomina = a.dataset.vistaNomina; }));
+  $$("[data-quincena-nomina]", caja).forEach((a) => a.addEventListener("click", () => { estado.quincenaNomina = a.dataset.quincenaNomina; }));
 }
 
 /* =====================================================================
@@ -148,9 +163,10 @@ PANTALLAS.nomina = {
     <div id="nm-alertas"></div>
     <div id="nm-vista" class="hoja-unica"><p class="suave">Cargando…</p></div>`,
   despues: async () => {
-    // El día 1 se paga la quincena anterior: ese día se abre esa. Los demás días, la actual.
-    const actual = quincenaDe(hoyISO());
-    N = { vista: estado.vistaNomina || "liquidacion", quincena: hoyISO().endsWith("-01") ? quincenaAnterior(actual) : actual, personas: [], turnos: [] };
+    // Siempre abre la quincena actual: del 1 al 15 es Q1; del 16 al fin de mes, Q2.
+    // (desde el aviso "Ver liquidación" de Hoy se abre la quincena por pagar)
+    N = { vista: estado.vistaNomina || "liquidacion", quincena: quincenaDe(estado.quincenaNomina || hoyISO()), personas: [], turnos: [] };
+    estado.quincenaNomina = null;
     estado.vistaNomina = null;
     $$(".nomina-vistas [data-vista]").forEach((b) => b.addEventListener("click", () => { N.vista = b.dataset.vista; pintarVistaNomina(); }));
     try {
@@ -187,14 +203,17 @@ async function pintarAlertasNomina() {
   } catch (error) { caja.innerHTML = ""; }
 }
 
-// Selector de quincena (las últimas 8)
+// Selector de quincena (las últimas 8): "Q1 diciembre 2026 · del 1 al 15 · actual", y un botón para volver a la actual.
 function htmlSelectorQuincena(id) {
   return `<div class="filtro-quincena"><label for="${id}">Quincena</label>
-    <select id="${id}">${ultimasQuincenas().map((qz) => `<option value="${qz.inicio}"${qz.inicio === N.quincena.inicio ? " selected" : ""}>
-      ${esc(textoQuincena(qz))} · pago ${fechaCorta(qz.pago).slice(0, 5)}</option>`).join("")}</select></div>`;
+    <div class="quincena-fila"><select id="${id}">${ultimasQuincenas().map((qz) => `<option value="${qz.inicio}"${qz.inicio === N.quincena.inicio ? " selected" : ""}>
+      ${esc(nombreQuincena(qz))} · del ${Number(qz.inicio.slice(8))} al ${Number(qz.fin.slice(8))}${esQuincenaActual(qz) ? " · actual" : ""}</option>`).join("")}</select>
+    ${esQuincenaActual(N.quincena) ? "" : `<button type="button" class="btn alt chico" data-quincena-actual="${id}">Ir a la actual</button>`}</div></div>`;
 }
 function conectarSelectorQuincena(id, alCambiar) {
   $(`#${id}`).addEventListener("change", (e) => { N.quincena = quincenaDe(e.target.value); alCambiar(); });
+  const actual = $(`[data-quincena-actual="${id}"]`);
+  if (actual) actual.addEventListener("click", () => { N.quincena = quincenaDe(hoyISO()); alCambiar(); });
 }
 
 /* ---------- Liquidación (NOM-08, NOM-09, NOM-15, NOM-16) ---------- */
@@ -243,14 +262,22 @@ function htmlLiquidacion(f) {
         ${pagada ? `<span class="suave">· ${Number(f.pago.descuento_aplicado) > 0 ? "se aplicó" : "no se aplicó"}</span>` : '<span class="suave">· tú decides si se aplica al pagar</span>'}</summary>
         <ul class="liq-lineas">${l.descuentos.map((d) => `<li><span>${fechaCorta(d.fecha)}${d.tarde ? ` · llegó ${minutosTexto(d.tarde)} tarde` : ""}${d.temprano ? ` · salió ${minutosTexto(d.temprano)} antes` : ""}</span>
           <span>${dinero(d.valor)}</span></li>`).join("")}</ul></details>` : "";
+  // Día por día (v26): "lunes 1 de diciembre · Mañana  $38.000"
+  const ESTADO_DIA = { sin_salida: "sin salida", incompleto: "incompleto, por revisar" };
+  const dias = Array.isArray(l.dias) && l.dias.length
+    ? `<details class="liq-dias" open><summary>Días trabajados (${l.dias.length})</summary>
+        <ul class="liq-lineas">${l.dias.map((d) => `<li><span>${esc(primeraMayuscula(diaTexto(d.fecha)))} · ${esc(d.turno || "sin turno")}${estado.conSedes ? ` <span class="suave">· ${esc(d.sede)}</span>` : ""}${d.tarde ? ` <span class="suave">· llegó ${esc(minutosTexto(d.tarde))} tarde</span>` : ""}</span>
+          <span${d.estado === "ok" ? "" : ' class="mal"'}>${d.estado === "ok" ? dinero(d.valor) : esc(ESTADO_DIA[d.estado] || d.estado)}</span></li>`).join("")}</ul></details>` : "";
   const total = pagada ? f.pago.total : l.total_sin_descuento;
   return `<article class="liquidacion${pagada ? " pagada" : ""}" data-usuario="${esc(f.usuario_id)}">
     <header><h3>${esc(f.persona)}</h3>
       ${pagada ? `<span class="etiqueta ok">Pagada</span>` : [
         l.sin_salida ? `<span class="etiqueta atrasada">${l.sin_salida === 1 ? "1 día sin salida" : `${l.sin_salida} días sin salida`}</span>` : "",
         l.incompletos ? `<span class="etiqueta atrasada">${l.incompletos === 1 ? "1 turno incompleto" : `${l.incompletos} turnos incompletos`}</span>` : ""].join(" ")}</header>
-    ${turnos}${ajustes}${descuento}
+    ${turnos}${dias}${ajustes}${descuento}
     <p class="liq-total"><span>${pagada ? "Pagado" : "Total a pagar"}</span><strong>${dinero(total)}</strong></p>
+    ${!pagada && Number(l.descuento_sugerido) > 0
+      ? `<p class="liq-con-descuento">Descontando las tardanzas (${dinero(l.descuento_sugerido)}): <strong>${dinero(Number(total) - Number(l.descuento_sugerido))}</strong></p>` : ""}
     ${pagada
       ? `<p class="suave pequeno">Pagado el ${fechaHoraTexto(f.pago.pagado_en)} por ${esc(f.pago.pagado_por)} · ${esc(MEDIOS_PAGO[f.pago.medio] || f.pago.medio)}.
           Quedó congelado: si se corrige un turno, el ajuste pasa a la siguiente quincena.</p>`
@@ -432,7 +459,7 @@ async function vistaMarcaciones() {
         <td>${esc(horaTexto(f.llegada))}${htmlUbicacion(f.ubicacion_llegada)}</td>
         <td>${f.salida ? esc(horaTexto(f.salida)) + htmlUbicacion(f.ubicacion_salida) : '<span class="etiqueta atrasada">Sin salida</span>'}</td>
         <td>${esc(f.turno ?? "—")}${f.corregida ? ' <span class="etiqueta gris">Corregida</span>' : ""}${f.pagada ? ' <span class="etiqueta ok">Pagada</span>' : ""}</td>
-        <td class="num">${f.minutos_tarde ? `${f.minutos_tarde} tarde` : ""}${f.minutos_tarde && f.minutos_temprano ? " · " : ""}${f.minutos_temprano ? `${f.minutos_temprano} antes` : ""}${!f.minutos_tarde && !f.minutos_temprano ? "—" : ""}</td>
+        <td class="num">${f.minutos_tarde ? `${minutosTexto(f.minutos_tarde)} tarde` : ""}${f.minutos_tarde && f.minutos_temprano ? " · " : ""}${f.minutos_temprano ? `${minutosTexto(f.minutos_temprano)} antes` : ""}${!f.minutos_tarde && !f.minutos_temprano ? "—" : ""}</td>
         <td><button type="button" class="btn alt chico" data-corregir="${f.id}" aria-label="Corregir marcación de ${esc(f.persona)} del ${fechaCorta(f.fecha)}">${icono("editar", { tam: 15 })} Corregir</button></td></tr>`,
       alPintar: (tbody) => $$("[data-corregir]", tbody).forEach((b) => b.addEventListener("click", () => abrirCorreccion(Number(b.dataset.corregir)))),
     });

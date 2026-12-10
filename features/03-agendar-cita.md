@@ -261,3 +261,7 @@ Característica: Ficha al agendar
     Cuando escribo "Luna" y su teléfono
     Entonces la ficha de Luna aparece debajo del teléfono y antes de "Nombre del dueño"
 ```
+
+## Fecha de nacimiento al final (v25)
+
+- En Agendar, **Fecha de nacimiento (opcional)** es el último campo, después de Motivo. Si se llena, el precio se vuelve a calcular (precio bebé).

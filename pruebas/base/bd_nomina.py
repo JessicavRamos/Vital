@@ -104,7 +104,7 @@ prueba("S1", "Día sin salida aparece como alerta", ADMIN, ag(COL, 4, "08:00", "
        "select corregir_marcacion((select id from marcaciones limit 1), " + T(4, "08:00") + ", null, null, 'quitar salida para probar') \\g /dev/null\n"
        "select tipo || ': ' || detalle from nomina_alertas();", ("ok", "sin_salida: Marcó llegada a las 8:00 a. m. y no marcó salida."))
 prueba("S2", "Más de 60 minutos tarde aparece como alerta", ADMIN, ag(COL, 4, "09:15", "14:15", turno=TURNO("Mañana")) +
-       "select tipo || ': ' || detalle from nomina_alertas();", ("ok", "muy_tarde: Llegó 75 minutos tarde."))
+       "select tipo || ': ' || detalle from nomina_alertas();", ("ok", "muy_tarde: Llegó 1 hora y 15 tarde."))
 # --- Liquidación (NOM-08, NOM-10, NOM-15, NOM-16)
 DIAS = ag(COL, 1, "08:00", "14:15") + ag(COL, 2, "09:00", "21:00") + ag(COL, 3, "14:15", "21:00") + ag(COL, 4, "08:00", "14:15", sede=2)
 TOTAL = "select (liquidacion ->> 'total_sin_descuento') from liquidacion_quincena('2026-12-01') where usuario_id = '" + COL + "';"
@@ -199,3 +199,19 @@ prueba("I6", "Más de la mitad del turno NO es incompleto (8:00 a 12:00)", "su",
 prueba("I7", "Marcar llegada y salida en el mismo minuto queda incompleto", COL,
        "select marcar_llegada(1) \\g /dev/null\nselect marcar_salida() \\g /dev/null\n" + como("su") + f"select incompleta from marcaciones where usuario_id = '{COL}' and fecha = hoy_bogota();", ("ok", "t"))
 print(sum(r["ok"] for r in RES), "/", len(RES), "pasaron (v24)")
+
+# --- v26: tiempos legibles y días por persona
+RES.clear()
+prueba("D1", "La liquidación trae cada día con su turno y su valor", ADMIN, DIAS +
+       "select string_agg((e ->> 'fecha') || ' ' || (e ->> 'turno') || ' ' || (e ->> 'valor'), ', ') from liquidacion_quincena('2026-12-01'), jsonb_array_elements(liquidacion -> 'dias') e;",
+       ("ok", "2026-12-01 Mañana 38000, 2026-12-02 Doble 70000, 2026-12-03 Tarde 38000, 2026-12-04 Mañana 38000"))
+prueba("D2", "Un día sin salida aparece sin valor y con su estado", ADMIN,
+       "select (e ->> 'estado') || ' ' || coalesce(e ->> 'valor', 'sin valor') from liquidacion_quincena('2026-12-01'), jsonb_array_elements(liquidacion -> 'dias') e;",
+       ("ok", "sin_salida sin valor"),
+       prep=f"set session_replication_role = replica;\ninsert into marcaciones (negocio_id, sede_id, usuario_id, fecha, llegada) values (1, 1, '{COL}', '2026-12-01', '2026-12-01 08:00-05');\nset session_replication_role = origin;\n")
+prueba("D3", "Alerta con horas: 1 hora y 15 tarde", ADMIN, ag(COL, 4, "09:15", "14:15", turno=TURNO("Mañana")) +
+       "select detalle from nomina_alertas() where tipo = 'muy_tarde';", ("ok", "Llegó 1 hora y 15 tarde."))
+prueba("D4", "duracion_texto: minutos exactos bajo una hora; cuartos de hora desde una hora", ADMIN,
+       "select string_agg(duracion_texto(m), ' | ') from unnest(array[55, 60, 86, 98, 135]) m;",
+       ("ok", "55 minutos | 1 hora | 1 hora y media | 1 hora y 45 | 2 horas y 15"))
+print(sum(r["ok"] for r in RES), "/", len(RES), "pasaron (v26)")

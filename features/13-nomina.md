@@ -105,3 +105,32 @@ Característica: Nómina y turnos
     Cuando entro a "#/nomina"
     Entonces vuelvo a Hoy con el aviso "Esa sección es solo para el administrador."
 ```
+
+## Novedades v26: quincenas Q1/Q2, días por persona y tiempos fáciles de leer
+
+1. Las quincenas se llaman **Q1** (del 1 al 15) y **Q2** (del 16 al fin de mes): "Q1 diciembre 2026 · del 1 al 15 · actual".
+2. Nómina abre siempre la **quincena actual**: hasta el 15 es Q1; desde el 16, Q2. Si eliges otra, aparece el botón **Ir a la actual**.
+3. El aviso de Hoy "Ver liquidación" abre la quincena que está por pagar (ej.: el 1 de enero abre Q2 diciembre).
+4. Cada persona muestra **Días trabajados**: "Lunes 1 de diciembre · Mañana  $38.000". Los días sin salida o incompletos dicen eso en lugar del valor. Si llegó tarde, se ve cuánto.
+5. Debajo del total, en pequeño: **"Descontando las tardanzas ($1.000): $145.000"**. Es solo una referencia: el descuento se aplica (o no) al pagar.
+6. Los tiempos se leen fácil: menos de una hora en minutos exactos ("55 minutos"); desde una hora, al cuarto de hora más cercano ("1 hora", "1 hora y 15", "1 hora y media", "2 horas"). Ej.: "Llegó 1 hora y media tarde." (antes "Llegó 86 minutos tarde.").
+
+```gherkin
+# language: es
+Característica: Quincena y detalle por persona
+
+  Escenario: Abre la quincena actual
+    Dado que hoy es 10 de diciembre
+    Cuando abro Nómina
+    Entonces está elegida "Q1 diciembre 2026 · del 1 al 15 · actual"
+
+  Escenario: Día 16
+    Dado que hoy es 16 de diciembre
+    Entonces está elegida "Q2 diciembre 2026 · del 16 al 31 · actual"
+
+  Escenario: Días de cada persona
+    Dado que Andrés trabajó Mañana el 1, Doble el 2 y Mañana el 3 (25 minutos tarde)
+    Entonces su tarjeta dice "Días trabajados (3)"
+    Y "Martes 1 de diciembre · Mañana" con "$38.000"
+    Y debajo del total "Descontando las tardanzas ($1.000): $145.000"
+```

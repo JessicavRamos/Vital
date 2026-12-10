@@ -101,7 +101,44 @@ test.describe("Liquidación de la quincena", () => {
     await expect(andres).toContainText("Sede principal · Doble × 1");
     await expect(andres.locator(".liq-total")).toContainText("$146.000");
     await expect(andres).toContainText("Descuento sugerido por tardanzas: $1.000");
+    await expect(andres.locator(".liq-con-descuento")).toHaveText("Descontando las tardanzas ($1.000): $145.000");
+    await expect(page.locator('.liquidacion', { hasText: "Jessica" }).locator(".liq-con-descuento")).toHaveCount(0);
     await expect(page.locator("#nm-resumen")).toContainText("2 personas en esta quincena, por $184.000");
+  });
+
+  test("v26: cada persona muestra sus días con turno y valor", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "nomina");
+    const dias = page.locator('.liquidacion', { hasText: "Andrés" }).locator(".liq-dias");
+    await expect(dias.locator("summary")).toHaveText("Días trabajados (3)");
+    const lineas = dias.locator("li");
+    await expect(lineas).toHaveCount(3);
+    const [d1, d2] = await page.evaluate(() => { const q = quincenaDe(hoyISO()); return [q.inicio, sumarDias(q.inicio, 1)].map((f) => { const t = diaTexto(f); return t.charAt(0).toUpperCase() + t.slice(1); }); });
+    await expect(lineas.nth(0)).toContainText(`${d1} · Mañana`);
+    await expect(lineas.nth(0)).toContainText("$38.000");
+    await expect(lineas.nth(1)).toContainText(`${d2} · Doble`);
+    await expect(lineas.nth(1)).toContainText("$70.000");
+    await expect(lineas.nth(2)).toContainText("llegó 25 minutos tarde");
+  });
+
+  test("v26: quincena como Q1/Q2 del mes; abre la actual y se vuelve a ella con un botón", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "nomina");
+    const [nombre, rango] = await page.evaluate(() => { const q = quincenaDe(hoyISO()); return [nombreQuincena(q), `del ${Number(q.inicio.slice(8))} al ${Number(q.fin.slice(8))}`]; });
+    expect(nombre).toMatch(new RegExp(`^Q${Number((await page.evaluate(() => hoyISO())).slice(8)) <= 15 ? 1 : 2} `));
+    await expect(page.locator("#nm-quincena option:checked")).toContainText(`${nombre} · ${rango} · actual`);
+    await expect(page.locator('[data-quincena-actual]')).toHaveCount(0);
+    const qAnterior = await page.evaluate(() => quincenaAnterior(quincenaDe(hoyISO())).inicio);
+    await page.selectOption("#nm-quincena", qAnterior);
+    await page.getByRole("button", { name: "Ir a la actual" }).click();
+    await expect(page.locator("#nm-quincena option:checked")).toContainText("actual");
+  });
+
+  test("v26: nombres de quincena", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "nomina");
+    const nombres = await page.evaluate(() => ["2026-12-10", "2026-12-15", "2026-12-16", "2027-01-01", "2027-01-31"].map((f) => nombreQuincena(quincenaDe(f))));
+    expect(nombres).toEqual(["Q1 diciembre 2026", "Q1 diciembre 2026", "Q2 diciembre 2026", "Q1 enero 2027", "Q2 enero 2027"]);
   });
 
   test("NOM-09: 'Ya le pagamos' con medio y descuento; queda pagada y congelada", async ({ page }) => {
@@ -280,6 +317,11 @@ test.describe("Avisos en Hoy para el administrador", () => {
     await expect(page.locator("#h-nomina")).toContainText(/día de pago|pendiente el pago/);
     await expect(page.locator("#h-nomina")).toContainText("Andrés $38.000");
     await expect(page.locator("#h-nomina")).toContainText("Jessica $38.000");
+    // "Ver liquidación" abre la quincena por pagar (la anterior), aunque la actual sea otra
+    const anterior = await page.evaluate(() => { const q = quincenaAnterior(quincenaDe(hoyISO())); return [q.inicio, nombreQuincena(q)]; });
+    await expect(page.locator("#h-nomina")).toContainText(anterior[1]);
+    await page.locator("#h-nomina").getByRole("link", { name: "Ver liquidación" }).click();
+    await expect(page.locator("#nm-quincena")).toHaveValue(anterior[0]);
   });
 
   test("NOM-06: días sin salida aparecen en Hoy y llevan a Marcaciones", async ({ page }) => {

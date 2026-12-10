@@ -134,11 +134,15 @@ async function escribirPorWhatsApp(p, mensaje) {
 
 /* ---------- Cumpleaños esta semana (v25) ---------- */
 let verFelicitados = false;
+// Cumpleaños de esta semana por mascota (para subirlas en "A quién buscar"). Se piden una sola vez al abrir Hoy.
+let cumplesSemana = new Map();
+let promesaCumples = Promise.resolve();
 async function cargarCumples() {
   const caja = $("#h-cumples");
   if (!caja) return;
   let lista;
-  try { lista = await q(db.rpc("cumpleanos_proximos", { p_dias: 7 })); } catch (error) { caja.hidden = true; return; } // base sin v25
+  try { lista = await q(db.rpc("cumpleanos_proximos", { p_dias: 7 })); } catch (error) { cumplesSemana = new Map(); caja.hidden = true; return; } // base sin v25
+  cumplesSemana = new Map(lista.map((p) => [p.mascota_id, p]));
   if (!$("#h-cumples")) return; // cambiaste de pantalla
   // Con sedes: cada sede felicita a las mascotas cuyo último servicio fue en ella (como A quién buscar)
   if (estado.conSedes && estado.sede) lista = lista.filter((p) => p.ultima_sede_id == null || p.ultima_sede_id === estado.sede.id);
@@ -255,7 +259,15 @@ async function cargarHoy() {
   if (estado.conSedes && estado.sede) todosPendientes = todosPendientes.filter((p) => p.ultima_sede_id == null || p.ultima_sede_id === estado.sede.id);
   const descarteDe = new Map(descartes.map((d) => [claveDescarte(d), d]));
   const idDescarte = new Map(descartes.map((d) => [claveDescarte(d), d.id]));
-  const pendientes = todosPendientes.filter((p) => !idDescarte.has(claveDescarte(p)));
+  await promesaCumples.catch(() => {});
+  // Quien cumple años esta semana va primero (más cerca del cumpleaños, primero); el resto sigue en su orden.
+  const cumpleDe = (p) => cumplesSemana.get(p.mascota_id);
+  const pendientes = todosPendientes.filter((p) => !idDescarte.has(claveDescarte(p)))
+    .map((p, i) => [p, i]).sort(([a, i], [b, j]) => {
+      const ca = cumpleDe(a), cb = cumpleDe(b);
+      if (ca && cb) return ca.dias_faltan - cb.dias_faltan || i - j;
+      return ca ? -1 : cb ? 1 : i - j;
+    }).map(([p]) => p);
   const descartados = todosPendientes.filter((p) => idDescarte.has(claveDescarte(p)));
 
   // Cifras del día: citas, pendientes, realizadas, lo cobrado y lo que falta por cobrar
@@ -315,7 +327,7 @@ async function cargarHoy() {
       const cuando = retraso <= 0 ? "le toca hoy" : `${cuenta(retraso, "día", "días")} tarde`;
       return `<div class="buscar-item">
         <div class="buscar-datos">
-          <div class="buscar-titulo">${iconoEspecie(p.especie, 19)}<button class="enlace buscar-nombre" data-ficha="${p.mascota_id}" title="Ver ficha e historial">${esc(p.mascota)}</button></div>
+          <div class="buscar-titulo">${iconoEspecie(p.especie, 19)}<button class="enlace buscar-nombre" data-ficha="${p.mascota_id}" title="Ver ficha e historial">${esc(p.mascota)}</button>${cumpleDe(p) ? htmlEtiquetaCumple(cumpleDe(p).fecha_nacimiento) : ""}</div>
           <div class="buscar-sub">De ${esc(p.cliente)}, ${esc(p.grupo.toLowerCase())}, <span class="retraso ${urgencia}">${cuando}</span>. Vino el ${esc(fechaTexto(p.ultima_fecha))}.</div>
         </div>
         <div class="buscar-acciones">
@@ -418,7 +430,7 @@ PANTALLAS.hoy = {
         <div id="h-buscar-mas"></div>
         <div id="h-descartados" class="descartados"></div></section></div>` : ""}
     </div>`,
-  despues: () => { avisoRenovacion(); if (typeof avisosNominaHoy === "function") avisosNominaHoy(); if (moduloActivo("recordatorios")) cargarCumples(); return cargarHoy(); },
+  despues: () => { avisoRenovacion(); if (typeof avisosNominaHoy === "function") avisosNominaHoy(); promesaCumples = moduloActivo("recordatorios") ? cargarCumples() : Promise.resolve(); return cargarHoy(); },
 };
 
 // Recordatorio suave para el administrador: 3 días antes de renovar el plan, o si quedó pendiente.

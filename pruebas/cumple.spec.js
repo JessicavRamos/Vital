@@ -105,6 +105,33 @@ test.describe("Cumpleaños esta semana", () => {
   });
 });
 
+test.describe("A quién buscar: los cumpleaños van primero", () => {
+  test("sin cumpleaños, el orden es el de siempre (más atrasado primero)", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "hoy");
+    const items = page.locator("#h-pendientes .buscar-item");
+    await expect(items.nth(0)).toContainText("Simba");
+    await expect(items.nth(1)).toContainText("Luna");
+    await expect(page.locator("#h-pendientes .etiqueta-cumple")).toHaveCount(0);
+  });
+
+  test("quien cumple años esta semana sube, el más cercano primero, con su pastel", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "hoy", "cumples");
+    const items = page.locator("#h-pendientes .buscar-item");
+    await expect(items.nth(0)).toContainText("Luna"); // cumple hoy
+    await expect(items.nth(0).locator(".etiqueta-cumple")).toContainText("¡Hoy cumple 3 años!");
+    await expect(items.nth(1)).toContainText("Simba"); // cumple en 3 días
+    await expect(items.nth(1).locator(".etiqueta-cumple")).toContainText("Cumple 1 año el ");
+  });
+
+  test("base sin v25: el orden de siempre", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "hoy", "cumples&sinv25");
+    await expect(page.locator("#h-pendientes .buscar-item").nth(0)).toContainText("Simba");
+  });
+});
+
 test.describe("Insignia de cumpleaños", () => {
   test("la ficha muestra el pastel a quien cumple esta semana", async ({ page }) => {
     await preparar(page);
@@ -169,4 +196,12 @@ test.describe("Catálogos → Mensajes", () => {
     await expect(page.locator("#cat-msg-guardar")).toHaveCount(0);
     await expect(page.locator(".aviso-fijo")).toContainText("Solo el administrador");
   });
+});
+
+test("Agendar: la fecha de nacimiento es el último campo antes de Agendar cita", async ({ page }) => {
+  await preparar(page);
+  await ir(page, "agendar");
+  const orden = await page.evaluate(() => [...document.querySelectorAll("#form-agendar input, #form-agendar select")].filter((e) => e.offsetParent).map((e) => e.id).filter(Boolean));
+  expect(orden[orden.length - 1]).toBe("a-nacimiento");
+  expect(orden.indexOf("a-motivo")).toBe(orden.length - 2);
 });

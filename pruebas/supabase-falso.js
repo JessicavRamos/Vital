@@ -349,6 +349,9 @@
     }
     if (esEmpleado) return { error: "Esta acción es solo para el administrador." };
     const valor = (turnoId, fecha) => { const v = T.turnos_valores.filter((x) => x.turno_id === turnoId && x.desde <= fecha).sort((a, b) => (a.desde < b.desde ? 1 : -1))[0]; return v ? Number(v.valor) : 0; };
+    // Igual que duracion_texto de la base (v26)
+    const duracion = (min) => { if (min < 60) return `${min} minutos`; const c = Math.round(min / 15), h = Math.floor(c / 4);
+      return `${h} ${h === 1 ? "hora" : "horas"}${["", " y 15", " y media", " y 45"][c % 4]}`; };
     const desc = (min) => (min <= 10 ? 0 : Math.floor(min / 10) * 500);
     const pagada = (u, f) => T.nomina_pagos.some((p) => p.usuario_id === u && p.periodo_inicio === quincena(f).inicio);
     const liquidar = (u, inicio) => {
@@ -365,7 +368,13 @@
       const ajustes = T.nomina_ajustes.filter((a) => a.usuario_id === u && a.fecha >= qz.inicio && a.fecha <= qz.fin);
       const descuentos = ms.filter((m) => m.salida).map((m) => ({ fecha: m.fecha, tarde: m.minutos_tarde, temprano: m.minutos_temprano, valor: desc(m.minutos_tarde) + desc(m.minutos_temprano) })).filter((x) => x.valor > 0);
       const tt = turnos.reduce((s, x) => s + x.subtotal, 0), ta = ajustes.reduce((s, x) => s + x.valor, 0);
-      return { periodo_inicio: qz.inicio, periodo_fin: qz.fin, dia_pago: qz.dia_pago, turnos, total_turnos: tt, ajustes, total_ajustes: ta, descuentos,
+      // Día por día (v26)
+      const dias = ms.slice().sort((a, b) => (a.fecha < b.fecha ? -1 : 1)).map((m) => {
+        const t = T.turnos.find((x) => x.id === m.turno_id) || {}; const sd = T.sedes.find((x) => x.id === m.sede_id) || {};
+        const est = !m.salida ? "sin_salida" : m.incompleta ? "incompleto" : "ok";
+        return { fecha: m.fecha, sede: sd.nombre, turno: t.nombre || null, valor: est === "ok" && t.id ? valor(t.id, m.fecha) : null, estado: est, tarde: m.minutos_tarde, temprano: m.minutos_temprano };
+      });
+      return { dias, periodo_inicio: qz.inicio, periodo_fin: qz.fin, dia_pago: qz.dia_pago, turnos, total_turnos: tt, ajustes, total_ajustes: ta, descuentos,
         descuento_sugerido: descuentos.reduce((s, x) => s + x.valor, 0), sin_salida: ms.filter((m) => !m.salida).length,
         incompletos: ms.filter((m) => m.incompleta).length, total_sin_descuento: tt + ta };
     };
@@ -383,7 +392,7 @@
     if (n === "nomina_alertas") return { data: [
       ...T.marcaciones.filter((m) => !m.salida && m.fecha < hoy).map((m) => ({ tipo: "sin_salida", marcacion_id: m.id, fecha: m.fecha, persona: persona(m.usuario_id), detalle: "Marcó llegada a las 8:05 a. m. y no marcó salida." })),
       ...T.marcaciones.filter((m) => m.incompleta).map((m) => ({ tipo: "incompleto", marcacion_id: m.id, fecha: m.fecha, persona: persona(m.usuario_id), detalle: "Trabajó 8:00 a. m. a 9:00 a. m., menos de la mitad del turno Mañana. Revísalo (corrígelo o confírmalo) para poder pagarlo." })),
-      ...T.marcaciones.filter((m) => m.minutos_tarde > 60).map((m) => ({ tipo: "muy_tarde", marcacion_id: m.id, fecha: m.fecha, persona: persona(m.usuario_id), detalle: `Llegó ${m.minutos_tarde} minutos tarde.` }))] };
+      ...T.marcaciones.filter((m) => m.minutos_tarde > 60).map((m) => ({ tipo: "muy_tarde", marcacion_id: m.id, fecha: m.fecha, persona: persona(m.usuario_id), detalle: `Llegó ${duracion(m.minutos_tarde)} tarde.` }))] };
     if (n === "liquidacion_quincena") return { data: liquidacionQuincena(d.p_fecha) };
     if (n === "nomina_por_pagar") {
       const salida = [];

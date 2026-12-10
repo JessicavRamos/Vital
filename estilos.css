@@ -1078,3 +1078,12 @@ th,table.interactiva td::before,.cal-semana span,.sus-etiqueta,.firma-producto{t
 #cat-msg-cumple{width:100%;min-height:200px;resize:vertical;font:inherit;line-height:1.45}
 .vista-mensaje{white-space:pre-wrap;background:#dcf8c6;color:#1b2a1f;border-radius:12px 12px 12px 4px;padding:12px 14px;max-width:480px;line-height:1.45;box-shadow:0 1px 1px rgba(0,0,0,.08)}
 @media (prefers-color-scheme:dark){ .cumples-hoy h2 .ico,.etiqueta-cumple .ico{color:#f29cbd} .etiqueta-cumple{background:rgba(242,156,189,.18)} }
+.campo-nacimiento{margin-top:12px;max-width:260px}
+/* Nómina: selector de quincena con botón "Ir a la actual" y días de cada persona (v26) */
+.quincena-fila{display:flex;gap:8px;align-items:center}
+.quincena-fila select{flex:1 1 auto;min-width:0}
+.quincena-fila .btn{flex:0 0 auto;white-space:nowrap}
+.liq-dias{margin:6px 0 4px}
+.liq-dias summary{cursor:pointer;font-weight:700;font-size:.92rem;padding:4px 0}
+.liq-con-descuento{margin:-4px 0 8px;text-align:right;font-size:.82rem;color:var(--suave)}
+.liq-con-descuento strong{color:var(--tinta)}

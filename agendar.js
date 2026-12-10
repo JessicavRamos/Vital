@@ -350,8 +350,6 @@ PANTALLAS.agendar = {
           <div><label for="a-especie">Especie *</label>
             <select id="a-especie"><option value="perro">Perro</option><option value="gato">Gato</option></select></div>
           <div><label for="a-raza">Raza</label><select id="a-raza"></select></div>
-          ${bebeDisponible() ? `<div><label for="a-nacimiento">Fecha de nacimiento (opcional)</label>
-            <input id="a-nacimiento" type="date" max="${hoyISO()}" data-vacio="Sin fecha"></div>` : ""}
           <div><label for="a-servicio">Servicio *</label><select id="a-servicio"></select></div>
           <div><label for="a-precio">Precio acordado</label><input id="a-precio" type="number" min="0" step="any"></div>
         </div>
@@ -372,6 +370,8 @@ PANTALLAS.agendar = {
         </div>
         <label for="a-motivo">Motivo (opcional)</label>
         <input id="a-motivo" maxlength="200">
+        ${bebeDisponible() ? `<div class="campo-nacimiento"><label for="a-nacimiento">Fecha de nacimiento (opcional)</label>
+          <input id="a-nacimiento" type="date" max="${hoyISO()}" data-vacio="Sin fecha"></div>` : ""}
         <p id="a-error" class="error" role="alert"></p>
         <button class="btn grande" type="submit">Agendar cita</button>
       </form>

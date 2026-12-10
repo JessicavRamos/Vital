@@ -341,3 +341,7 @@ Característica: Cumpleaños esta semana
     Dado que Toby nació hace 2 días o su dueño está inactivo
     Entonces no aparece en Cumpleaños esta semana
 ```
+
+### Cumpleaños primero en "A quién buscar" (v25)
+
+- En "A quién buscar hoy", las mascotas que cumplen años esta semana van **arriba** (la que cumple más pronto, primero) con su insignia 🎂. El resto sigue en su orden de siempre.

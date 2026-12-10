@@ -91,12 +91,38 @@ function htmlJornada(citas) {
   return html;
 }
 
+// Saca una mascota de "A quién buscar hoy" hasta su próximo servicio.
+// motivo: "descartado" (botón ✕) o "whatsapp" (ya se le escribió). Si la base aún no tiene la columna motivo (v21), se guarda sin ella.
+async function sacarDeLaLista(p, motivo = "descartado") {
+  const datos = { mascota_id: p.mascota_id, grupo: p.grupo, ultima_fecha: p.ultima_fecha };
+  try {
+    return await q(db.from("pendientes_descartados").insert({ ...datos, motivo }).select("id"));
+  } catch (error) {
+    if (!/motivo/i.test(String(error && error.message))) throw error;
+    return q(db.from("pendientes_descartados").insert(datos).select("id"));
+  }
+}
+
 async function descartarPendiente(p) {
   try {
-    const filas = await q(db.from("pendientes_descartados")
-      .insert({ mascota_id: p.mascota_id, grupo: p.grupo, ultima_fecha: p.ultima_fecha }).select("id"));
+    const filas = await sacarDeLaLista(p, "descartado");
     await cargarHoy();
     aviso(`${p.mascota} salió de la lista hasta su próximo servicio.`, false, {
+      texto: "Deshacer",
+      alHacer: () => restaurarPendiente(filas[0].id),
+    });
+  } catch (error) {
+    aviso(mensajeError(error), true);
+  }
+}
+
+// Al tocar WhatsApp: se abre el chat y la mascota sale sola de la lista (con opción de deshacer).
+async function escribirPorWhatsApp(p, mensaje) {
+  window.open(enlaceWhatsApp(p.telefono, mensaje), "_blank", "noopener");
+  try {
+    const filas = await sacarDeLaLista(p, "whatsapp");
+    await cargarHoy();
+    aviso(`Le escribiste a ${primerNombre(p.cliente)}: ${p.mascota} salió de la lista hasta su próximo servicio.`, false, {
       texto: "Deshacer",
       alHacer: () => restaurarPendiente(filas[0].id),
     });
@@ -133,7 +159,11 @@ async function cargarHoy() {
     return;
   }
   try {
-    descartes = await q(db.from("pendientes_descartados").select("id,mascota_id,grupo,ultima_fecha"));
+    try {
+      descartes = await q(db.from("pendientes_descartados").select("id,mascota_id,grupo,ultima_fecha,motivo,creado_en,creado_por"));
+    } catch (error) { // la base aún no tiene v21
+      descartes = await q(db.from("pendientes_descartados").select("id,mascota_id,grupo,ultima_fecha"));
+    }
   } catch (error) { /* si la tabla aún no existe, se muestran todos */ }
   // Mascotas que YA tienen una cita pendiente (de hoy en adelante) para ese mismo grupo de servicios:
   // no hay que buscarlas, ya vienen. Una cita sin servicio cuenta para todos los grupos.
@@ -155,6 +185,7 @@ async function cargarHoy() {
 
   // Con sedes: cada sede busca a los clientes cuyo último servicio fue en ella.
   if (estado.conSedes && estado.sede) todosPendientes = todosPendientes.filter((p) => p.ultima_sede_id == null || p.ultima_sede_id === estado.sede.id);
+  const descarteDe = new Map(descartes.map((d) => [claveDescarte(d), d]));
   const idDescarte = new Map(descartes.map((d) => [claveDescarte(d), d.id]));
   const pendientes = todosPendientes.filter((p) => !idDescarte.has(claveDescarte(p)));
   const descartados = todosPendientes.filter((p) => idDescarte.has(claveDescarte(p)));
@@ -235,7 +266,7 @@ Nos encantaría volver a recibir a tu peludito para su próximo servicio de ${p.
 Esperamos verlos muy pronto y seguir compartiendo momentos especiales con ustedes.
 
 ¿Te gustaría agendar una cita para esta semana?`;
-      window.open(enlaceWhatsApp(p.telefono, mensaje), "_blank", "noopener");
+      escribirPorWhatsApp(p, mensaje);
     }));
     $$("[data-agendar]", $("#h-pendientes")).forEach((b) => b.addEventListener("click", () => {
       const p = pendientes[Number(b.dataset.agendar)];
@@ -259,12 +290,20 @@ Esperamos verlos muy pronto y seguir compartiendo momentos especiales con ustede
   pintarPendientes();
 
   // Descartados: se pueden ver y volver a poner en la lista.
+  // Salieron de la lista: por WhatsApp (ya se les escribió) o descartados a mano. Se pueden volver a poner.
+  const porWhatsApp = descartados.filter((p) => (descarteDe.get(claveDescarte(p)) || {}).motivo === "whatsapp").length;
+  const comoSalio = (p) => {
+    const d = descarteDe.get(claveDescarte(p)) || {};
+    const cuando = d.creado_en ? ` el ${fechaCorta(diaDe(d.creado_en))}` : "";
+    const quien = d.creado_por ? ` · ${String(d.creado_por).replace(/\s*\(.*\)$/, "")}` : "";
+    return d.motivo === "whatsapp" ? `Le escribiste${cuando}${quien}` : `Descartado${cuando}${quien}`;
+  };
   $("#h-descartados").innerHTML = descartados.length ? `
     <label class="casilla"><input type="checkbox" id="h-ver-descartados"${verDescartados ? " checked" : ""}>
-      Ver descartados (${descartados.length})</label>
+      Ver los que salieron de la lista (${descartados.length}${porWhatsApp ? `: ${porWhatsApp} por WhatsApp` : ""})</label>
     ${verDescartados ? descartados.map((p) => `<div class="item descartado">
       <div><button class="enlace" data-ficha="${p.mascota_id}">${esc(p.mascota)}</button>
-        <span class="suave">${esc(p.cliente)} · último: ${esc(fechaTexto(p.ultima_fecha))}</span></div>
+        <span class="suave">${esc(p.cliente)} · ${esc(comoSalio(p))}</span></div>
       <button class="btn chico alt" data-restaurar="${idDescarte.get(claveDescarte(p))}">Volver a la lista</button></div>`).join("") : ""}` : "";
   const casillaDescartados = $("#h-ver-descartados");
   if (casillaDescartados) casillaDescartados.addEventListener("change", (e) => { verDescartados = e.target.checked; cargarHoy(); });

@@ -34,7 +34,9 @@
       { mascota_id: 1, cliente_id: 1, mascota: "Luna", especie: "perro", cliente: "Ana", telefono: "3001234567", grupo: "Spa", ultima_fecha: dia(-35), dias_de_retraso: 5 },
       { mascota_id: 2, cliente_id: 1, mascota: "Simba", especie: "gato", cliente: "Ana", telefono: "3001234567", grupo: "Spa", ultima_fecha: dia(-40), dias_de_retraso: 10 },
     ],
-    pendientes_descartados: [],
+    // ?escritohace8: a Luna le escribieron por WhatsApp hace 8 días y no agendó (sigue fuera de la lista)
+    pendientes_descartados: location.search.includes("escritohace") ? [{ id: 900, negocio_id: 1, mascota_id: 1, grupo: "Spa", ultima_fecha: dia(-35), motivo: "whatsapp",
+      creado_en: dia(location.search.includes("escritohace8") ? -8 : -3) + "T15:00:00Z", creado_por: "Jessica (a@b.co)" }] : [],
     servicios_anulados: [],
     planes: [
       { id: "basico", nombre: "Esencial", orden: 1, precio_mensual: 80000, max_sedes: 1, max_usuarios: 3, recordatorios: true, reportes: true, respaldo: true, historia_clinica: false, nomina: true },
@@ -174,16 +176,27 @@
   // Todo lo que ya existe es de la sede principal; los precios de las razas quedan en la sede 1 (y en la 2 si existe)
   ["agenda", "citas", "servicios", "historial"].forEach((t) => T[t].forEach((r) => { if (r.sede_id === undefined) { r.sede_id = 1; r.sede = "Sede principal"; } }));
   T.pendientes.forEach((p) => { p.ultima_sede_id = 1; });
+  // ---------- Bebé (v22) ---------- ?sinv22 (la base aún no tiene el precio bebé), ?lunabebe (Luna nació hace 3 meses)
+  const sinV22 = location.search.includes("sinv22");
+  if (!sinV22) {
+    T.razas[0].precio_bano_bebe = 22000; // Criollo; Persa queda sin precio bebé
+    T.negocios.forEach((ng) => { ng.meses_bebe = 6; });
+    T.mascotas_resumen.forEach((m) => { m.fecha_nacimiento = null; });
+    if (location.search.includes("lunabebe")) T.mascotas_resumen.find((m) => m.mascota === "Luna").fecha_nacimiento = dia(-92);
+  }
+  T.mascotas = T.mascotas_resumen.map((m) => ({ id: m.mascota_id, nombre: m.mascota, especie: m.especie, raza_id: m.raza_id, cliente_id: m.cliente_id,
+    descripcion_corte: m.descripcion_corte ?? null, negocio_id: 1, ...(sinV22 ? {} : { fecha_nacimiento: m.fecha_nacimiento }) }));
   T.sedes.filter((x) => x.negocio_id === 1).forEach((sd) => T.razas.forEach((r) => T.precios_sede.push({
     negocio_id: 1, sede_id: sd.id, raza_id: r.id, precio_bano: r.precio_bano, precio_corte: r.precio_corte,
-    precio_corte_bano: r.precio_corte_bano, precio_unas: r.precio_unas ?? null, recargo_medicado: r.recargo_medicado })));
+    precio_corte_bano: r.precio_corte_bano, precio_unas: r.precio_unas ?? null, recargo_medicado: r.recargo_medicado,
+    ...(sinV22 ? {} : { precio_bano_bebe: r.precio_bano_bebe ?? null }) })));
   T.razas.forEach((r) => { r.negocio_id = 1; });
   window.__T = T;
   window.__log = [];
 
   class B {
     constructor(t) { this.t = t; this.f = []; this.op = "select"; this.o = []; this.lim = null; this.rg = null; this.one = false; this.ret = false; }
-    select(_c, opts) { if (this.op !== "select") this.ret = true; this.cnt = opts && opts.count; this.head = opts && opts.head; return this; }
+    select(_c, opts) { this.cols = _c || ""; if (this.op !== "select") this.ret = true; this.cnt = opts && opts.count; this.head = opts && opts.head; return this; }
     eq(c, v) { this.f.push((r) => r[c] === v); return this; }
     neq(c, v) { this.f.push((r) => r[c] !== v); return this; }
     gte(c, v) { this.f.push((r) => r[c] != null && r[c] >= v); return this; }
@@ -215,10 +228,16 @@
           const p = T.precios_sede.find((x) => x.sede_id === sd.id && x.raza_id === r.id) || {};
           T.razas_sede.push({ sede_id: sd.id, id: r.id, nombre: r.nombre, especie: r.especie, negocio_id: r.negocio_id,
             precio_bano: p.precio_bano ?? null, precio_corte: p.precio_corte ?? null, precio_corte_bano: p.precio_corte_bano ?? null,
-            precio_unas: p.precio_unas ?? null, recargo_medicado: p.recargo_medicado ?? null });
+            precio_unas: p.precio_unas ?? null, recargo_medicado: p.recargo_medicado ?? null, ...(sinV22 ? {} : { precio_bano_bebe: p.precio_bano_bebe ?? null }) });
         }));
       }
       if (!T[this.t]) return { data: null, error: { message: `relation "public.${this.t}" does not exist` } };
+      // ?sinv21: la base aún no tiene la columna "motivo" en pendientes_descartados
+      if (this.t === "pendientes_descartados" && location.search.includes("sinv21")
+          && ((this.op === "insert" && (Array.isArray(this.d) ? this.d[0] : this.d).motivo !== undefined) || (this.op === "select" && String(this.cols).includes("motivo")))) {
+        return { data: null, error: { message: "column pendientes_descartados.motivo does not exist" } };
+      }
+      if (this.t === "pendientes_descartados" && this.op === "insert") [].concat(this.d).forEach((x) => { x.creado_en = x.creado_en || new Date().toISOString(); x.creado_por = x.creado_por || "Jessica (a@b.co)"; });
       const tabla = T[this.t];
       const mi = miNegocio();
       // Como la base: con sesión solo se ven las filas del propio negocio (DALU ve todos los perfiles y negocios).
@@ -259,6 +278,11 @@
         const filas = (Array.isArray(this.d) ? this.d : [this.d]).map((x) => ({ id: Math.floor(Math.random() * 1e6), negocio_id: mi, ...base, ...x }));
         tabla.push(...filas); return { data: this.ret ? filas : null, error: null };
       }
+      if (this.op === "update" && this.t === "mascotas" && sinV22 && "fecha_nacimiento" in this.d) return { data: null, error: { message: "column mascotas.fecha_nacimiento does not exist" } };
+      if (this.op === "update" && this.t === "mascotas") tabla.filter(pasa).forEach((r) => { // la vista mascotas_resumen refleja el cambio
+        const v = T.mascotas_resumen.find((x) => x.mascota_id === r.id); if (!v) return;
+        if ("fecha_nacimiento" in this.d) v.fecha_nacimiento = this.d.fecha_nacimiento;
+        if ("nombre" in this.d) v.mascota = this.d.nombre; if ("raza_id" in this.d) v.raza_id = this.d.raza_id; });
       if (this.op === "update") { const fs = tabla.filter(pasa); fs.forEach((r) => Object.assign(r, this.d)); return { data: this.ret ? fs : null, error: null }; }
       if (this.op === "delete") {
         const fs = tabla.filter(pasa); T[this.t] = tabla.filter((r) => !pasa(r));
@@ -493,6 +517,17 @@
           const id = 9000 + T.historial.length;
           T.historial.push({ id, mascota_id: d.p_mascota_id, cliente_id: m.cliente_id, mascota: m.mascota, servicio: tipo.nombre, fecha: d.p_fecha, precio_cobrado: d.p_precio, medicado: d.p_medicado, notas: d.p_notas });
           return Promise.resolve({ data: id, error: null });
+        }
+        if (n === "registrar_cita") {
+          const tel = String(d.p_telefono || "");
+          let m = T.mascotas_resumen.find((x) => x.mascota.toLowerCase() === String(d.p_mascota_nombre).toLowerCase() && [x.telefono, x.telefono2].includes(tel));
+          const nueva = !m;
+          if (!m) {
+            m = { mascota_id: 7000 + T.mascotas_resumen.length, mascota: d.p_mascota_nombre, especie: d.p_especie, raza_id: d.p_raza_id, cliente_id: 7000, cliente: d.p_cliente_nombre, telefono: tel, visitas: 0, activo: true, fecha_nacimiento: null };
+            T.mascotas_resumen.push(m);
+            T.mascotas.push({ id: m.mascota_id, nombre: m.mascota, especie: m.especie, raza_id: m.raza_id, negocio_id: 1, fecha_nacimiento: null });
+          }
+          return Promise.resolve({ data: [{ o_cita_id: 8000, o_mascota_id: m.mascota_id, o_cliente_nuevo: nueva, o_mascota_nueva: nueva }], error: null });
         }
         return Promise.resolve({ data: [{ o_cliente_nuevo: true, o_mascota_nueva: true }], error: null });
       },

@@ -45,6 +45,55 @@ const abrirFichaEmpresa = async (page, nombre) => {
 };
 
 test.describe("Hoy", () => {
+  test("A quién buscar: al tocar WhatsApp se abre el chat y la mascota sale de la lista (con Deshacer)", async ({ page, context }) => {
+    await context.route(/wa\.me|whatsapp\.com/, (r) => r.fulfill({ body: "ok" }));
+    await abrir(page, "hoy");
+    const lista = page.locator("#h-pendientes");
+    await expect(lista).toContainText("Simba");
+    const [chat] = await Promise.all([
+      context.waitForEvent("page"),
+      lista.getByRole("button", { name: "Escribirle por WhatsApp a Ana" }).first().click(),
+    ]);
+    expect(chat.url()).toContain("wa.me/573001234567");
+    await expect(aviso(page)).toContainText("Le escribiste a Ana: Simba salió de la lista hasta su próximo servicio.");
+    await expect(lista).not.toContainText("Simba");
+    await expect(lista).toContainText("Luna");
+    const guardado = await page.evaluate(() => window.__T.pendientes_descartados.map((d) => d.motivo));
+    expect(guardado).toEqual(["whatsapp"]);
+    await expect(page.locator("#h-descartados")).toContainText("Ver los que salieron de la lista (1: 1 por WhatsApp)");
+    await page.check("#h-ver-descartados");
+    await expect(page.locator("#h-descartados")).toContainText("Le escribiste el");
+    await page.locator("#h-descartados").getByRole("button", { name: "Volver a la lista" }).click();
+    await expect(lista).toContainText("Simba");
+  });
+
+  test("A quién buscar: Deshacer después de WhatsApp la devuelve a la lista", async ({ page, context }) => {
+    await context.route(/wa\.me|whatsapp\.com/, (r) => r.fulfill({ body: "ok" }));
+    await abrir(page, "hoy");
+    const lista = page.locator("#h-pendientes");
+    await Promise.all([context.waitForEvent("page"), lista.getByRole("button", { name: "Escribirle por WhatsApp a Ana" }).first().click()]);
+    await expect(lista).not.toContainText("Simba");
+    await aviso(page).getByRole("button", { name: "Deshacer" }).click();
+    await expect(lista).toContainText("Simba");
+  });
+
+  test("A quién buscar: después de escribirle sigue fuera de la lista (no vuelve sola)", async ({ page }) => {
+    await abrir(page, "hoy", { extra: "escritohace8" });
+    await expect(page.locator("#h-pendientes")).toContainText("Simba");
+    await expect(page.locator("#h-pendientes")).not.toContainText("Luna");
+    await expect(page.locator("#h-descartados")).toContainText("1 por WhatsApp");
+  });
+
+  test("A quién buscar: sin el SQL v21 en la base, WhatsApp también la saca (sin motivo)", async ({ page, context }) => {
+    await context.route(/wa\.me|whatsapp\.com/, (r) => r.fulfill({ body: "ok" }));
+    const errores = await abrir(page, "hoy", { extra: "sinv21" });
+    const lista = page.locator("#h-pendientes");
+    await Promise.all([context.waitForEvent("page"), lista.getByRole("button", { name: "Escribirle por WhatsApp a Ana" }).first().click()]);
+    await expect(lista).not.toContainText("Simba");
+    await expect(page.locator("#h-descartados")).toContainText("Ver los que salieron de la lista (1)");
+    expect(errores).toEqual([]);
+  });
+
   test("carga sin errores y muestra las citas del día", async ({ page }) => {
     const errores = await abrir(page, "hoy");
     await expect(page.locator("#h-citas")).toContainText("Luna");

@@ -124,7 +124,8 @@ Característica: Pantalla Hoy
 2. Se guarda en `pendientes_descartados` (mascota, grupo y fecha del último servicio).
 3. Tras descartar aparece el aviso con el botón **Deshacer** durante 7 segundos.
 4. El número junto a "A quién buscar hoy (N)" no cuenta a los descartados. (El recuadro "Clientes por buscar" se quitó con el diseño La jornada.)
-5. Casilla **"Ver descartados (N)"** para verlos y devolverlos con **"Volver a la lista"**.
+5. Casilla **"Ver los que salieron de la lista (N)"** para verlos (con el motivo, la fecha y quién fue) y devolverlos con **"Volver a la lista"**.
+6. **WhatsApp saca de la lista**: al tocar el botón de WhatsApp se abre el chat con el mensaje y la mascota sale sola de la lista hasta su próximo servicio, igual que con Descartar. Queda guardada como "Le escribiste" (motivo `whatsapp`, v21) y aparece el aviso con **Deshacer**.
 6. Las citas **realizadas** de hoy tienen el botón **📲 Avisar** (WhatsApp para recoger la mascota).
 7. Al **Terminar** una cita se abre "✔ Servicio terminado" con el botón **📲 Avisar por WhatsApp** (ver Feature 04).
 

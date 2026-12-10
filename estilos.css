@@ -1053,3 +1053,8 @@ th,table.interactiva td::before,.cal-semana span,.sus-etiqueta,.firma-producto{t
   .lateral nav a{padding-top:7px;padding-bottom:7px}
   .lateral .pie .firma-producto{margin-top:6px}
 }
+
+.meses-bebe{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;font-size:.95rem}
+.meses-bebe label{margin:0;font-weight:600}
+.meses-bebe input{width:72px}
+.etiqueta-bebe{display:inline-block;padding:1px 8px;border-radius:99px;background:rgba(246,201,69,.3);color:var(--tinta);font-size:.8rem;font-weight:700;margin-left:4px}

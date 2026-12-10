@@ -156,13 +156,19 @@
   marc("u2", qAnterior.inicio, "08:00", "14:15", 11);
   if (location.search.includes("sinsalida")) marc("u2", sumar(qAnterior.inicio, 1), "08:05", null, null);
   if (location.search.includes("yamarque")) marc("u1", hoy, "08:03", null, null);
+  // ?incompleto: Andrés trabajó 1 hora de un turno Mañana en la quincena anterior (menos de la mitad)
+  if (location.search.includes("incompleto")) marc("u2", sumar(qAnterior.inicio, 3), "08:00", "09:00", 11, { incompleta: true });
   if (location.search.includes("diadepago")) marc("u1", sumar(qAnterior.inicio, 2), "08:00", "14:15", 11);
   // Un pago viejo (para el historial): Andrés, quincena anterior
-  if (!location.search.includes("diadepago") && !location.search.includes("sinsalida")) {
+  if (!location.search.includes("diadepago") && !location.search.includes("sinsalida") && !location.search.includes("incompleto")) {
     T.nomina_pagos.push({ id: 1, negocio_id: 1, usuario_id: "u2", periodo_inicio: qAnterior.inicio, periodo_fin: qAnterior.fin, total: 38000, total_ajustes: 0,
       descuento_sugerido: 0, descuento_aplicado: 0, medio: "nequi", pagado_en: qAnterior.dia_pago + "T20:00:00Z", pagado_por: "Jessica (a@b.co)",
       detalle: { turnos: [{ sede: "Sede principal", turno: "Mañana", cantidad: 1, valor: 38000, subtotal: 38000 }], ajustes: [], total: 38000 } });
   }
+  // ?variosgrupos: además de Spa, hay a quién buscar por Desparasitación y Antipulgas
+  if (location.search.includes("variosgrupos")) T.pendientes.push(
+    { mascota_id: 3, cliente_id: 2, mascota: "Rocky", especie: "perro", cliente: "Carlos", telefono: "3105556677", grupo: "Desparasitación", ultima_fecha: dia(-100), dias_de_retraso: 10, ultima_sede_id: 1 },
+    { mascota_id: 1, cliente_id: 1, mascota: "Luna", especie: "perro", cliente: "Ana", telefono: "3001234567", grupo: "Antipulgas", ultima_fecha: dia(-130), dias_de_retraso: 40, ultima_sede_id: 1 });
   const esEmpleado = location.search.includes("empleado");
   // Lo que la base (RLS) no le deja cambiar al colaborador: la actualización no devuelve filas.
   const SOLO_ADMIN_LEER = ["turnos", "turnos_valores", "nomina_config", "marcaciones", "marcaciones_cambios"];
@@ -183,7 +189,14 @@
     T.negocios.forEach((ng) => { ng.meses_bebe = 6; });
     T.mascotas_resumen.forEach((m) => { m.fecha_nacimiento = null; });
     if (location.search.includes("lunabebe")) T.mascotas_resumen.find((m) => m.mascota === "Luna").fecha_nacimiento = dia(-92);
+    // ?cumples: Luna cumple 3 años hoy, Simba 1 año en 3 días y Rocky 2 años en 10 días (no es de esta semana)
+    const haceAnios = (n, enDias) => { const d = dia(enDias); return String(Number(d.slice(0, 4)) - n) + d.slice(4); };
+    if (location.search.includes("cumples")) [["Luna", 3, 0], ["Simba", 1, 3], ["Rocky", 2, 10]].forEach(([nom, n, dd]) => {
+      T.mascotas_resumen.find((m) => m.mascota === nom).fecha_nacimiento = haceAnios(n, dd); });
   }
+  // ---------- Cumpleaños (v25) ---------- ?sinv25: la base aún no los tiene
+  const sinV25 = location.search.includes("sinv25");
+  if (!sinV25) { T.cumpleanos_felicitados = []; T.negocios.forEach((ng) => { ng.mensaje_cumpleanos = null; }); }
   T.mascotas = T.mascotas_resumen.map((m) => ({ id: m.mascota_id, nombre: m.mascota, especie: m.especie, raza_id: m.raza_id, cliente_id: m.cliente_id,
     descripcion_corte: m.descripcion_corte ?? null, negocio_id: 1, ...(sinV22 ? {} : { fecha_nacimiento: m.fecha_nacimiento }) }));
   T.sedes.filter((x) => x.negocio_id === 1).forEach((sd) => T.razas.forEach((r) => T.precios_sede.push({
@@ -236,6 +249,14 @@
       if (this.t === "pendientes_descartados" && location.search.includes("sinv21")
           && ((this.op === "insert" && (Array.isArray(this.d) ? this.d[0] : this.d).motivo !== undefined) || (this.op === "select" && String(this.cols).includes("motivo")))) {
         return { data: null, error: { message: "column pendientes_descartados.motivo does not exist" } };
+      }
+      if (this.t === "negocios" && sinV25 && (String(this.cols).includes("mensaje_cumpleanos") || (this.d && "mensaje_cumpleanos" in this.d))) {
+        return { data: null, error: { message: "column negocios.mensaje_cumpleanos does not exist" } };
+      }
+      if (this.t === "cumpleanos_felicitados" && this.op === "insert") {
+        const x = [].concat(this.d)[0];
+        if (T.cumpleanos_felicitados.some((r) => r.mascota_id === x.mascota_id && r.cumple === x.cumple)) return { data: null, error: { code: "23505", message: 'duplicate key value violates unique constraint "cumpleanos_felicitados_mascota_id_cumple_key"' } };
+        x.creado_en = new Date().toISOString(); x.creado_por = "Jessica (a@b.co)";
       }
       if (this.t === "pendientes_descartados" && this.op === "insert") [].concat(this.d).forEach((x) => { x.creado_en = x.creado_en || new Date().toISOString(); x.creado_por = x.creado_por || "Jessica (a@b.co)"; });
       const tabla = T[this.t];
@@ -334,7 +355,7 @@
       const qz = quincena(inicio);
       const ms = T.marcaciones.filter((m) => m.usuario_id === u && m.fecha >= qz.inicio && m.fecha <= qz.fin);
       const grupos = {};
-      ms.filter((m) => m.salida && m.turno_id).forEach((m) => {
+      ms.filter((m) => m.salida && m.turno_id && !m.incompleta).forEach((m) => {
         const t = T.turnos.find((x) => x.id === m.turno_id); const sd = T.sedes.find((x) => x.id === m.sede_id);
         const k = `${sd.nombre}|${t.nombre}|${valor(t.id, m.fecha)}`;
         grupos[k] = grupos[k] || { sede: sd.nombre, turno: t.nombre, cantidad: 0, valor: valor(t.id, m.fecha), subtotal: 0 };
@@ -345,7 +366,8 @@
       const descuentos = ms.filter((m) => m.salida).map((m) => ({ fecha: m.fecha, tarde: m.minutos_tarde, temprano: m.minutos_temprano, valor: desc(m.minutos_tarde) + desc(m.minutos_temprano) })).filter((x) => x.valor > 0);
       const tt = turnos.reduce((s, x) => s + x.subtotal, 0), ta = ajustes.reduce((s, x) => s + x.valor, 0);
       return { periodo_inicio: qz.inicio, periodo_fin: qz.fin, dia_pago: qz.dia_pago, turnos, total_turnos: tt, ajustes, total_ajustes: ta, descuentos,
-        descuento_sugerido: descuentos.reduce((s, x) => s + x.valor, 0), sin_salida: ms.filter((m) => !m.salida).length, total_sin_descuento: tt + ta };
+        descuento_sugerido: descuentos.reduce((s, x) => s + x.valor, 0), sin_salida: ms.filter((m) => !m.salida).length,
+        incompletos: ms.filter((m) => m.incompleta).length, total_sin_descuento: tt + ta };
     };
     const liquidacionQuincena = (fecha) => {
       const qz = quincena(fecha);
@@ -360,6 +382,7 @@
     if (n === "personas_nomina") return { data: T.perfiles.filter((p) => p.negocio_id === 1).map((p) => ({ id: p.id, persona: p.nombre || p.correo, rol: p.rol })) };
     if (n === "nomina_alertas") return { data: [
       ...T.marcaciones.filter((m) => !m.salida && m.fecha < hoy).map((m) => ({ tipo: "sin_salida", marcacion_id: m.id, fecha: m.fecha, persona: persona(m.usuario_id), detalle: "Marcó llegada a las 8:05 a. m. y no marcó salida." })),
+      ...T.marcaciones.filter((m) => m.incompleta).map((m) => ({ tipo: "incompleto", marcacion_id: m.id, fecha: m.fecha, persona: persona(m.usuario_id), detalle: "Trabajó 8:00 a. m. a 9:00 a. m., menos de la mitad del turno Mañana. Revísalo (corrígelo o confírmalo) para poder pagarlo." })),
       ...T.marcaciones.filter((m) => m.minutos_tarde > 60).map((m) => ({ tipo: "muy_tarde", marcacion_id: m.id, fecha: m.fecha, persona: persona(m.usuario_id), detalle: `Llegó ${m.minutos_tarde} minutos tarde.` }))] };
     if (n === "liquidacion_quincena") return { data: liquidacionQuincena(d.p_fecha) };
     if (n === "nomina_por_pagar") {
@@ -372,6 +395,7 @@
       if (pagada(d.p_usuario, d.p_fecha)) return { error: "Esa quincena ya está pagada." };
       const l = liquidar(d.p_usuario, d.p_fecha);
       if (l.sin_salida) return { error: "Hay días sin salida en esta quincena. Complétalos antes de pagar." };
+      if (l.incompletos) return { error: "Hay turnos incompletos sin revisar en esta quincena. Revísalos antes de pagar." };
       const descuento = d.p_aplicar_descuento ? l.descuento_sugerido : 0;
       const pago = { id: T.nomina_pagos.length + 10, negocio_id: 1, usuario_id: d.p_usuario, periodo_inicio: l.periodo_inicio, periodo_fin: l.periodo_fin,
         total: l.total_sin_descuento - descuento, total_ajustes: l.total_ajustes, descuento_sugerido: l.descuento_sugerido, descuento_aplicado: descuento, medio: d.p_medio,
@@ -396,7 +420,7 @@
       const m = T.marcaciones.find((x) => x.id === d.p_id); if (!m) return { error: "No encontré esa marcación." };
       if (d.p_salida && d.p_salida <= d.p_llegada) return { error: "La salida debe ser después de la llegada." };
       const antes = { llegada: m.llegada, salida: m.salida, turno: (T.turnos.find((x) => x.id === m.turno_id) || {}).nombre || null };
-      m.llegada = d.p_llegada; m.salida = d.p_salida; m.corregida = true;
+      m.llegada = d.p_llegada; m.salida = d.p_salida; m.corregida = true; m.incompleta = false;
       const h = horaBog(d.p_llegada), hs = d.p_salida ? horaBog(d.p_salida) : null;
       m.turno_id = !hs ? null : d.p_turno_id || (h < "11:30" && hs >= "17:30" ? 13 : hs < "17:30" ? 11 : 12);
       const despues = { llegada: m.llegada, salida: m.salida, turno: (T.turnos.find((x) => x.id === m.turno_id) || {}).nombre || null };
@@ -432,7 +456,7 @@
           "pagar_quincena", "agregar_ajuste", "quitar_ajuste", "marcaciones_periodo", "corregir_marcacion", "agregar_marcacion", "historial_pagos"];
         if (NOMINA.includes(n)) {
           const r = rpcNomina(n, d || {});
-          return Promise.resolve(r.error ? { data: null, error: { message: r.error } } : { data: r.data, error: null });
+          return Promise.resolve(r.error ? { data: null, error: { message: r.error, code: /Could not find/.test(r.error) ? "PGRST202" : "P0001" } } : { data: r.data, error: null });
         }
         const anular = (sid, motivo) => {
           const sv = T.servicios.find((x) => x.id === sid); if (!sv) return "El servicio no existe o ya fue anulado.";
@@ -452,6 +476,20 @@
           if (!sv && ya && ya.estado === "cancelada") return Promise.resolve({ data: null, error: { message: "La cita no existe o ya estaba cancelada." } });
           if (sv) anular(sv.id, d.p_motivo); else cancelar(d.p_cita_id, d.p_motivo);
           return Promise.resolve({ data: null, error: null });
+        }
+        if (n === "cumpleanos_proximos") {
+          if (sinV25) return Promise.resolve({ data: null, error: { code: "PGRST202", message: "Could not find the function public.cumpleanos_proximos" } });
+          const bis = (a) => (a % 4 === 0 && a % 100 !== 0) || a % 400 === 0;
+          const enAnio = (nac, a) => { const [, m, d] = nac.split("-").map(Number); return `${a}-${String(m).padStart(2, "0")}-${String(m === 2 && d === 29 && !bis(a) ? 28 : d).padStart(2, "0")}`; };
+          const dias = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+          const lista = T.mascotas_resumen.filter((m) => m.fecha_nacimiento && m.activo !== false).map((m) => {
+            let c = enAnio(m.fecha_nacimiento, Number(hoy.slice(0, 4))); if (c < hoy) c = enAnio(m.fecha_nacimiento, Number(hoy.slice(0, 4)) + 1);
+            const f = T.cumpleanos_felicitados.find((x) => x.mascota_id === m.mascota_id && x.cumple === c);
+            return { mascota_id: m.mascota_id, mascota: m.mascota, especie: m.especie, cliente_id: m.cliente_id, cliente: m.cliente, telefono: m.telefono,
+              fecha_nacimiento: m.fecha_nacimiento, cumple: c, anios: Number(c.slice(0, 4)) - Number(m.fecha_nacimiento.slice(0, 4)), dias_faltan: dias(hoy, c),
+              ultima_sede_id: 1, felicitado_id: f ? f.id : null, felicitado_en: f ? f.creado_en : null, felicitado_por: f ? f.creado_por : null };
+          }).filter((x) => x.anios >= 1 && x.dias_faltan < ((d && d.p_dias) || 7)).sort((a, b) => (a.cumple < b.cumple ? -1 : a.cumple > b.cumple ? 1 : 0));
+          return Promise.resolve({ data: lista, error: null });
         }
         if (n === "es_dalu") return Promise.resolve({ data: esDalu, error: null });
         if (n === "mi_empresa_estado") {

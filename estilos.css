@@ -1058,3 +1058,23 @@ th,table.interactiva td::before,.cal-semana span,.sus-etiqueta,.firma-producto{t
 .meses-bebe label{margin:0;font-weight:600}
 .meses-bebe input{width:72px}
 .etiqueta-bebe{display:inline-block;padding:1px 8px;border-radius:99px;background:rgba(246,201,69,.3);color:var(--tinta);font-size:.8rem;font-weight:700;margin-left:4px}
+/* A quién buscar: dos listas desplegables (tiempo sin volver y servicio) */
+.filtros-buscar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 10px;margin:0 0 10px}
+.filtros-buscar label{margin:0 0 3px;font-size:.8rem}
+.filtros-buscar select{padding:7px 8px;font-size:.92rem}
+@media (max-width:340px){ .filtros-buscar{grid-template-columns:minmax(0,1fr)} }
+.jornada-cerrada{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:var(--realce);font-weight:700}
+.jornada-cerrada .ico{color:var(--ok)}
+/* Cumpleaños esta semana (v25): va arriba de "A quién buscar", en el mismo lado de Hoy */
+.cumples-hoy{margin:0 0 18px;padding:0 0 14px;border-bottom:1px dashed var(--linea)}
+.cumples-hoy h2{display:flex;align-items:center;gap:8px;font-size:1.15rem}
+.cumples-hoy h2 .ico{color:#c2477a}
+.cumple-item.es-hoy .buscar-nombre{font-weight:800}
+.etiqueta-cumple{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:99px;background:rgba(194,71,122,.14);color:var(--tinta);font-size:.8rem;font-weight:700;margin-left:4px;vertical-align:middle}
+.etiqueta-cumple .ico{color:#a63a66}
+/* Catálogos → Mensajes */
+.campos-mensaje{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.campos-mensaje .chip{font-family:inherit;font-size:.85rem}
+#cat-msg-cumple{width:100%;min-height:200px;resize:vertical;font:inherit;line-height:1.45}
+.vista-mensaje{white-space:pre-wrap;background:#dcf8c6;color:#1b2a1f;border-radius:12px 12px 12px 4px;padding:12px 14px;max-width:480px;line-height:1.45;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+@media (prefers-color-scheme:dark){ .cumples-hoy h2 .ico,.etiqueta-cumple .ico{color:#f29cbd} .etiqueta-cumple{background:rgba(242,156,189,.18)} }

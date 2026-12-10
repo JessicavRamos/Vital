@@ -159,7 +159,7 @@ function pintarFichaCliente() {
       <span class="ficha-especie">${iconoEspecie(m.especie, 30) || icono("clientes", { tam: 28 })}</span>
       <div>
         <h2>${esc(m.mascota)}</h2>
-        <p class="ficha-sub">${m.raza ? `${esc(m.raza)}, ` : ""}${m.fecha_nacimiento ? `${esc(textoEdad(m.fecha_nacimiento))}${esBebe(m.fecha_nacimiento) ? ' <span class="etiqueta-bebe">Bebé</span>' : ""}, ` : ""}de ${esc(cliente.nombre)}. ${esc([cliente.telefono, cliente.telefono2].filter(Boolean).join(" o "))}.</p>
+        <p class="ficha-sub">${m.raza ? `${esc(m.raza)}, ` : ""}${m.fecha_nacimiento ? `${esc(textoEdad(m.fecha_nacimiento))}${esBebe(m.fecha_nacimiento) ? ' <span class="etiqueta-bebe">Bebé</span>' : ""}, ` : ""}de ${esc(cliente.nombre)}. ${esc([cliente.telefono, cliente.telefono2].filter(Boolean).join(" o "))}.${htmlEtiquetaCumple(m.fecha_nacimiento)}</p>
       </div>
       <span class="estado-cliente ${cliente.activo ? "activo" : "inactivo"}">${cliente.activo ? "Cliente activo" : "Cliente inactivo"}</span>
     </header>

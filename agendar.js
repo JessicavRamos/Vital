@@ -84,7 +84,7 @@ function pintarFicha() {
         <h2 class="ficha-ag-nombre">${esc(m.mascota)}</h2>
         <p class="ficha-ag-estado">${m.visitas > 0 ? `${icono("check", { tam: 16 })} Ya vino antes` : "Primera vez"}</p></div></div>`;
     const edadHoy = textoEdad(m.fecha_nacimiento);
-    h += `<p class="ficha-ag-frase">${esc(m.raza ?? "Sin raza")}${edadHoy ? `, ${esc(edadHoy)}${esBebe(m.fecha_nacimiento) ? ' <span class="etiqueta-bebe">Bebé</span>' : ""}` : ""}, ${esc(visitas)}.${m.activo ? "" : " El cliente estaba inactivo y se reactivará al agendar."}</p>
+    h += `<p class="ficha-ag-frase">${esc(m.raza ?? "Sin raza")}${edadHoy ? `, ${esc(edadHoy)}${esBebe(m.fecha_nacimiento) ? ' <span class="etiqueta-bebe">Bebé</span>' : ""}` : ""}, ${esc(visitas)}.${m.activo ? "" : " El cliente estaba inactivo y se reactivará al agendar."}${htmlEtiquetaCumple(m.fecha_nacimiento)}</p>
       <p class="ficha-ag-frase">De ${esc(m.cliente)}, ${esc(telefonos)}.</p>`;
     if (m.descripcion_corte || A.guia) {
       h += `<p class="ficha-ag-frase">${m.descripcion_corte ? `Corte: ${esc(m.descripcion_corte)}.` : ""}${

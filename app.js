@@ -37,6 +37,7 @@ const ICONOS = {
   pausa: '<path d="M9 5.5v13M15 5.5v13"/>',
   nomina: '<rect x="2.5" y="6" width="19" height="13" rx="3"/><path d="M2.5 10.5h19"/><circle cx="16.5" cy="14.8" r="1.4"/><path d="M6 3.5h10"/>',
   reloj: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  pastel: '<path d="M4 21h16M5 21v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7"/><path d="M5 16c1.2 1 2.3 1 3.5 0s2.3-1 3.5 0 2.3 1 3.5 0 2.3-1 3.5 0M12 12V8.5"/><path d="M12 4.5c.9 1 .9 2.2 0 3-.9-.8-.9-2 0-3Z"/>',
   campana: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15L6 16.5z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
   editar: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
   whatsapp: '<path d="M4 20l1.3-3.9A8 8 0 1 1 12 20a8 8 0 0 1-4-1.1L4 20z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8c-.9-.4-1.6-1.1-2-2l.8-1-1-2L9 9.5z"/>',
@@ -151,6 +152,47 @@ function textoEdad(nacimiento, fechaISO = hoyISO()) {
   return `${Math.floor(meses / 12)} años`;
 }
 
+/* ---------- Cumpleaños (v25) ---------- */
+// Próximo cumpleaños desde hoy. Quien nació un 29 de febrero celebra el 28 si el año no es bisiesto (igual que la base).
+function proximoCumple(nacimiento, hoy = hoyISO()) {
+  if (!nacimiento) return null;
+  const [an, mn, dn] = String(nacimiento).slice(0, 10).split("-").map(Number);
+  const enAnio = (a) => {
+    const bisiesto = (a % 4 === 0 && a % 100 !== 0) || a % 400 === 0;
+    const d = mn === 2 && dn === 29 && !bisiesto ? 28 : dn;
+    return `${a}-${String(mn).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  };
+  const anio = Number(hoy.slice(0, 4));
+  const fecha = enAnio(anio) >= hoy ? enAnio(anio) : enAnio(anio + 1);
+  return { fecha, anios: Number(fecha.slice(0, 4)) - an, dias: diasEntre(hoy, fecha) };
+}
+// Cumple esta semana (hoy y los 6 días siguientes), desde el primer año
+const cumpleEstaSemana = (nacimiento) => { const c = proximoCumple(nacimiento); return c && c.anios >= 1 && c.dias <= 6 ? c : null; };
+const textoAnios = (n) => `${n} ${n === 1 ? "año" : "años"}`;
+const textoCuandoCumple = (c) => c.dias === 0 ? "hoy" : c.dias === 1 ? "mañana"
+  : "el " + new Date(c.fecha + "T12:00:00").toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long" }).replace(",", "");
+function htmlEtiquetaCumple(nacimiento) {
+  const c = cumpleEstaSemana(nacimiento);
+  if (!c) return "";
+  const texto = c.dias === 0 ? `¡Hoy cumple ${textoAnios(c.anios)}!` : `Cumple ${textoAnios(c.anios)} ${textoCuandoCumple(c)}`;
+  return ` <span class="etiqueta-cumple">${icono("pastel", { tam: 14 })} ${esc(texto)}</span>`;
+}
+const MENSAJE_CUMPLE_VITAL = `¡Hola, {cliente}!
+
+En {negocio} sabemos que {mascota} cumple {edad} {cuando}, ¡y queremos celebrarlo contigo!
+
+¿Te gustaría agendarle un baño de cumpleaños para que llegue a su día limpio, perfumado y consentido?
+
+¡Un abrazo enorme para {mascota}!`;
+const CAMPOS_MENSAJE_CUMPLE = { cliente: "nombre del cliente", mascota: "nombre de la mascota", edad: "años que cumple", cuando: "hoy, mañana o el día", negocio: "tu negocio" };
+const cumpleDisponible = () => !!estado.negocio && "mensaje_cumpleanos" in estado.negocio; // la base ya tiene v25
+// Llena el mensaje de la empresa (o el de Vital) con los datos de la mascota
+function mensajeCumple(p, plantilla = (estado.negocio && estado.negocio.mensaje_cumpleanos) || MENSAJE_CUMPLE_VITAL) {
+  const c = { fecha: p.cumple, anios: p.anios, dias: p.dias_faltan };
+  const datos = { cliente: primerNombre(p.cliente), mascota: p.mascota, edad: textoAnios(p.anios), cuando: textoCuandoCumple(c), negocio: nombreNegocio() };
+  return plantilla.replace(/\{(\w+)\}/g, (todo, campo) => (campo in datos ? datos[campo] : todo));
+}
+
 // Casilla "baño medicado" con su recargo (+$8.000 / +$16.000 según el tamaño).
 function htmlMedicado(p, medicado = false, recargo = "") {
   return `<div class="medicado" id="${p}-bloque">
@@ -234,6 +276,9 @@ function mensajeError(error) {
   if (/duplicate key|unique constraint/i.test(texto))
     return "Ya existe un registro con ese dato (por ejemplo, otro cliente con ese teléfono o una raza repetida).";
   if (/foreign key/i.test(texto)) return "No se puede completar: este dato está en uso en otro lugar.";
+  // Mensajes que escribimos nosotros en la base con "raise exception" (código P0001, siempre en español
+  // y pensados para la persona) se muestran tal cual. Así cada módulo nuevo no tiene que agregarse a una lista.
+  if (error && error.code === "P0001" && texto && !/[a-z_]+\(|sql|select |relation /i.test(texto)) return texto;
   // Mensajes que escribimos nosotros en la base (en español) se muestran tal cual.
   if (/no tiene una invitación|database error saving new user/i.test(texto))
     return "Ese correo no tiene invitación. Pide al administrador de tu negocio que te invite y vuelve a intentar.";
@@ -1163,7 +1208,10 @@ async function cargarRol() {
       // Hasta qué edad es bebé (v22). Si la base aún no lo tiene, no se muestra nada de bebé.
       if (estado.negocio) {
         try {
-          const r = await db.from("negocios").select("meses_bebe").eq("id", estado.negocio.id).maybeSingle();
+          // Mensaje de cumpleaños (v25) en la misma consulta; si la base aún no lo tiene, solo meses_bebe.
+          let r = await db.from("negocios").select("meses_bebe,mensaje_cumpleanos").eq("id", estado.negocio.id).maybeSingle();
+          if (!r.error && r.data) estado.negocio.mensaje_cumpleanos = r.data.mensaje_cumpleanos ?? null;
+          else r = await db.from("negocios").select("meses_bebe").eq("id", estado.negocio.id).maybeSingle();
           if (!r.error && r.data && r.data.meses_bebe != null) estado.negocio.meses_bebe = r.data.meses_bebe;
         } catch (e) { /* base sin v22 */ }
       }

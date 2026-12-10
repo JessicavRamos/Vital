@@ -167,3 +167,35 @@ prueba("X12", "El módulo de nómina viene activo en los planes", "su", "select 
 
 json.dump(RES, open("/tmp/res_nomina.json", "w"), ensure_ascii=False, indent=1)
 print(sum(r["ok"] for r in RES), "/", len(RES), "pasaron")
+
+# --- v23: valor de turno editable (hallazgo de QA)
+RES = []
+UPS = lambda val, desde: (f"insert into turnos_valores (turno_id, valor, desde) values ({TURNO('Mañana')}, {val}, '{desde}') "
+                          f"on conflict (turno_id, desde) do update set turno_id = excluded.turno_id, valor = excluded.valor, desde = excluded.desde;\n")
+prueba("V1", "Administrador guarda un valor nuevo con fecha futura (como la pantalla)", ADMIN,
+       UPS(40000, '2026-12-16') + f"select valor from turnos_valores where turno_id = {TURNO('Mañana')} and desde = '2026-12-16';", ("ok", "40000"))
+prueba("V2", "Guardar otra vez la misma fecha reemplaza el valor", ADMIN,
+       UPS(40000, '2026-12-16') + UPS(41000, '2026-12-16') + f"select count(*) || ' ' || max(valor) from turnos_valores where turno_id = {TURNO('Mañana')} and desde = '2026-12-16';", ("ok", "1 41000"))
+prueba("V3", "No se cambia un valor ya usado en una quincena pagada", ADMIN, ag(COL, 1, "08:00", "14:15") + PAGAR +
+       f"update turnos_valores set valor = 1 where turno_id = {TURNO('Mañana')} and desde = '2026-12-01';", ("error", "quincena pagada"))
+prueba("V4", "Colaborador no cambia valores", COL, f"update turnos_valores set valor = 1 returning 1;", ("ok", ""))
+print(sum(r["ok"] for r in RES), "/", len(RES), "pasaron (v23)")
+
+# --- v24: turnos incompletos
+RES = []
+CORTO = (f"set session_replication_role = replica;\n"
+         f"insert into marcaciones (id, negocio_id, sede_id, usuario_id, fecha, llegada, salida, corregida) overriding system value values "
+         f"(77001, 1, 1, '{COL}', '2026-12-03', {T(3, '08:00')}, {T(3, '09:00')}, false);\n"
+         f"set session_replication_role = origin;\nselect calcular_marcacion(77001, null);\n")
+prueba("I1", "1 hora de un turno Mañana (6h15) queda incompleta", "su", CORTO + "select incompleta from marcaciones where id = 77001;", ("ok", "t"))
+prueba("I2", "Turno incompleto sale en 'Para revisar'", ADMIN, "select tipo from nomina_alertas() where marcacion_id = 77001;", ("ok", "incompleto"), prep=CORTO)
+prueba("I3", "No se suma a la liquidación y se cuenta como incompleto", ADMIN,
+       f"select (liquidacion ->> 'total_sin_descuento') || '/' || (liquidacion ->> 'incompletos') from liquidacion_quincena('2026-12-01') where usuario_id = '{COL}';", ("ok", "0/1"), prep=CORTO)
+prueba("I4", "No se paga la quincena con un turno incompleto", ADMIN, PAGAR, ("error", "turnos incompletos"), prep=CORTO)
+prueba("I5", "Al revisarlo (corregir con las mismas horas) se paga completo", ADMIN,
+       f"select corregir_marcacion(77001, {T(3, '08:00')}, {T(3, '09:00')}, null, 'Revisado: se paga completo') \\g /dev/null\n" + TOTAL, ("ok", "38000"), prep=CORTO)
+prueba("I6", "Más de la mitad del turno NO es incompleto (8:00 a 12:00)", "su",
+       CORTO.replace(f"{T(3, '09:00')}", f"{T(3, '12:00')}") + "select incompleta from marcaciones where id = 77001;", ("ok", "f"))
+prueba("I7", "Marcar llegada y salida en el mismo minuto queda incompleto", COL,
+       "select marcar_llegada(1) \\g /dev/null\nselect marcar_salida() \\g /dev/null\n" + como("su") + f"select incompleta from marcaciones where usuario_id = '{COL}' and fecha = hoy_bogota();", ("ok", "t"))
+print(sum(r["ok"] for r in RES), "/", len(RES), "pasaron (v24)")

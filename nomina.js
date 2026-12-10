@@ -63,39 +63,34 @@ function pedirUbicacion() {
 const jornadaDisponible = () => moduloActivo("nomina") && !!estado.negocio && !estado.enPausa && !(estado.conSedes && !estado.sede);
 
 // Se dibuja en cada lugar marcado con data-jornada: la barra de arriba y el perfil (si está abierto).
+// Un solo botón: "Registrar llegada"; después "Registrar salida"; después, nada. Sin mostrar horas.
 async function pintarJornada() {
   const cajas = () => $$("[data-jornada]");
   if (!cajas().length) return;
   if (!jornadaDisponible()) { cajas().forEach((c) => { c.innerHTML = ""; }); return; }
   let m;
   try { m = await q(db.rpc("mi_marcacion_hoy")); } catch (error) { cajas().forEach((c) => { c.innerHTML = ""; }); return; } // aún sin nómina en la base
-  const html = !m || !m.llegada
-    ? `<button type="button" class="btn chico" data-marcar="llegada">${icono("reloj", { tam: 16 })} Marcar llegada</button>`
-    : !m.salida
-      ? `<span class="jornada-estado">Llegaste a las ${esc(horaTexto(m.llegada))}</span>
-         <button type="button" class="btn chico alt" data-marcar="salida">${icono("reloj", { tam: 16 })} Marcar salida</button>`
-      : `<span class="jornada-estado">Hoy: ${esc(horaTexto(m.llegada))} a ${esc(horaTexto(m.salida))}</span>`;
+  const tipo = !m || !m.llegada ? "llegada" : !m.salida ? "salida" : null;
   cajas().forEach((c) => {
-    c.innerHTML = html;
+    const enPerfil = !!c.closest(".perfil-jornada");
+    c.innerHTML = tipo
+      ? `<button type="button" class="btn chico${tipo === "salida" ? " alt" : ""}" data-marcar="${tipo}">${icono("reloj", { tam: 16 })} Registrar ${tipo}</button>`
+      : enPerfil ? '<span class="suave">Ya registraste tu llegada y tu salida de hoy.</span>' : "";
     $$("[data-marcar]", c).forEach((b) => b.addEventListener("click", () => marcar(b.dataset.marcar)));
   });
 }
 
 async function marcar(tipo) {
   const esLlegada = tipo === "llegada";
-  if (!(await confirmar({
-    titulo: esLlegada ? "¿Marcar tu llegada ahora?" : "¿Marcar tu salida ahora?",
-    texto: (esLlegada ? `Se guarda la hora de ahora${estado.conSedes ? ` en ${nombreSede()}` : ""}.` : "Se guarda la hora de ahora.")
-      + " Después solo el administrador puede corregirla.",
-    boton: esLlegada ? "Sí, marcar llegada" : "Sí, marcar salida",
-  }))) return;
-  $$("[data-jornada]").forEach((c) => { c.innerHTML = '<span class="jornada-estado">Marcando…</span>'; });
+  $$("[data-marcar]").forEach((b) => { b.disabled = true; b.textContent = "Registrando…"; }); // evita doble toque
   try {
     const ubicacion = await pedirUbicacion();
     const r = await q(esLlegada
       ? db.rpc("marcar_llegada", { p_sede_id: sedeActualId(), p_ubicacion: ubicacion })
       : db.rpc("marcar_salida", { p_ubicacion: ubicacion }));
-    aviso(esLlegada ? `Llegada marcada a las ${horaTexto(r.llegada)}.` : `Salida marcada a las ${horaTexto(r.salida)}.`);
+    // La hora que guardó la base (no la del celular), en hora de Bogotá
+    const cuando = (r && (esLlegada ? r.llegada : r.salida)) || new Date().toISOString();
+    aviso(`Hora de ${esLlegada ? "llegada" : "salida"} registrada a las ${horaTexto(cuando)}`);
   } catch (error) {
     aviso(mensajeError(error), true);
   }
@@ -114,6 +109,7 @@ async function avisosNominaHoy() {
   } catch (error) { return; } // aún sin nómina en la base
   if (!$("#h-nomina")) return;
   const sinSalida = alertas.filter((a) => a.tipo === "sin_salida");
+  const incompletos = alertas.filter((a) => a.tipo === "incompleto");
   let html = "";
   if (porPagar.length) {
     const grupos = new Map();
@@ -127,11 +123,14 @@ async function avisosNominaHoy() {
         <a class="btn chico" href="#/nomina">Ver liquidación</a></div>`;
     }).join("");
   }
-  if (sinSalida.length) {
+  if (sinSalida.length || incompletos.length) {
+    const revisar = [...sinSalida, ...incompletos];
+    const titulo = [sinSalida.length ? (sinSalida.length === 1 ? "1 día sin salida" : `${sinSalida.length} días sin salida`) : "",
+      incompletos.length ? (incompletos.length === 1 ? "1 turno incompleto" : `${incompletos.length} turnos incompletos`) : ""].filter(Boolean).join(" y ");
     html += `<div class="aviso-nomina alerta" role="status">
-      <p>${icono("alerta", { tam: 18 })} <strong>${sinSalida.length === 1 ? "1 día sin salida" : `${sinSalida.length} días sin salida`}:</strong>
-        ${sinSalida.slice(0, 4).map((a) => `${esc(a.persona)} (${fechaCorta(a.fecha)})`).join(", ")}${sinSalida.length > 4 ? "…" : ""}. Complétalos en Nómina.</p>
-      <a class="btn chico alt" href="#/nomina" data-vista-nomina="marcaciones">Completar</a></div>`;
+      <p>${icono("alerta", { tam: 18 })} <strong>${titulo}:</strong>
+        ${revisar.slice(0, 4).map((a) => `${esc(a.persona)} (${fechaCorta(a.fecha)})`).join(", ")}${revisar.length > 4 ? "…" : ""}. Revísalos en Nómina para poder pagar.</p>
+      <a class="btn chico alt" href="#/nomina" data-vista-nomina="marcaciones">${sinSalida.length ? "Completar" : "Revisar"}</a></div>`;
   }
   caja.innerHTML = html;
   $$("[data-vista-nomina]", caja).forEach((a) => a.addEventListener("click", () => { estado.vistaNomina = a.dataset.vistaNomina; }));
@@ -183,7 +182,7 @@ async function pintarAlertasNomina() {
     caja.innerHTML = alertas.length ? `<div class="aviso-nomina alerta" role="status"><div>
       <p>${icono("alerta", { tam: 18 })} <strong>Para revisar</strong></p>
       <ul class="lista-alertas">${alertas.map((a) => `<li>${fechaCorta(a.fecha)} · <strong>${esc(a.persona)}</strong>: ${esc(a.detalle)}
-        <button type="button" class="enlace pequeno" data-corregir="${a.marcacion_id}">${a.tipo === "sin_salida" ? "Completar" : "Ver"}</button></li>`).join("")}</ul></div></div>` : "";
+        <button type="button" class="enlace pequeno" data-corregir="${a.marcacion_id}">${a.tipo === "sin_salida" ? "Completar" : a.tipo === "incompleto" ? "Revisar" : "Ver"}</button></li>`).join("")}</ul></div></div>` : "";
     $$("[data-corregir]", caja).forEach((b) => b.addEventListener("click", () => abrirCorreccion(Number(b.dataset.corregir))));
   } catch (error) { caja.innerHTML = ""; }
 }
@@ -247,7 +246,9 @@ function htmlLiquidacion(f) {
   const total = pagada ? f.pago.total : l.total_sin_descuento;
   return `<article class="liquidacion${pagada ? " pagada" : ""}" data-usuario="${esc(f.usuario_id)}">
     <header><h3>${esc(f.persona)}</h3>
-      ${pagada ? `<span class="etiqueta ok">Pagada</span>` : l.sin_salida ? `<span class="etiqueta atrasada">${l.sin_salida === 1 ? "1 día sin salida" : `${l.sin_salida} días sin salida`}</span>` : ""}</header>
+      ${pagada ? `<span class="etiqueta ok">Pagada</span>` : [
+        l.sin_salida ? `<span class="etiqueta atrasada">${l.sin_salida === 1 ? "1 día sin salida" : `${l.sin_salida} días sin salida`}</span>` : "",
+        l.incompletos ? `<span class="etiqueta atrasada">${l.incompletos === 1 ? "1 turno incompleto" : `${l.incompletos} turnos incompletos`}</span>` : ""].join(" ")}</header>
     ${turnos}${ajustes}${descuento}
     <p class="liq-total"><span>${pagada ? "Pagado" : "Total a pagar"}</span><strong>${dinero(total)}</strong></p>
     ${pagada
@@ -255,7 +256,7 @@ function htmlLiquidacion(f) {
           Quedó congelado: si se corrige un turno, el ajuste pasa a la siguiente quincena.</p>`
       : `<div class="acciones-liq">
           <button type="button" class="btn alt chico" data-ajuste="${esc(f.usuario_id)}">${icono("mas", { tam: 16 })} Ajuste</button>
-          <button type="button" class="btn chico" data-pagar="${esc(f.usuario_id)}"${l.sin_salida ? ' disabled title="Completa los días sin salida antes de pagar"' : ""}>${icono("check", { tam: 16 })} Ya le pagamos</button>
+          <button type="button" class="btn chico" data-pagar="${esc(f.usuario_id)}"${l.sin_salida || l.incompletos ? ' disabled title="Completa los días sin salida y revisa los turnos incompletos antes de pagar"' : ""}>${icono("check", { tam: 16 })} Ya le pagamos</button>
         </div>`}
   </article>`;
 }

@@ -9,8 +9,11 @@ const PESTANAS_CAT = {
   razas: "Razas y precios",
   guias: "Guías",
   servicios: "Servicios y recordatorios",
+  mensajes: "Mensajes",
   negocio: "Logo del negocio",
 };
+// Mensajes solo aparece cuando la base ya tiene v25 (mensaje de cumpleaños)
+const pestanasCat = () => Object.entries(PESTANAS_CAT).filter(([clave]) => clave !== "mensajes" || cumpleDisponible());
 const SERVICIOS_FIJOS = Object.keys(COLUMNA_PRECIO); // Baño, Corte, Corte y baño
 
 // Guarda un solo campo editado en la tabla.
@@ -363,11 +366,64 @@ async function pestanaNegocio(caja) {
   if (esAdmin()) $("#form-logo").addEventListener("submit", subirLogo);
 }
 
-const CARGADORES_CAT = { razas: pestanaRazas, guias: pestanaGuias, servicios: pestanaServicios, negocio: pestanaNegocio };
+// Mensaje de cumpleaños: cada empresa escribe el suyo; los {campos} se llenan solos al felicitar.
+async function pestanaMensajes(caja) {
+  const actual = (estado.negocio && estado.negocio.mensaje_cumpleanos) || MENSAJE_CUMPLE_VITAL;
+  const ejemplo = { cliente: "Ana", mascota: "Luna", anios: 3, dias_faltan: 1, cumple: sumarDias(hoyISO(), 1) };
+  const admin = esAdmin();
+  caja.innerHTML = `
+    <h3>${icono("pastel", { tam: 18 })} Mensaje de cumpleaños</h3>
+    <p class="suave">Es el WhatsApp que se abre al felicitar a una mascota desde <strong>Hoy → Cumpleaños esta semana</strong>.
+    Las palabras entre llaves se cambian solas por los datos de cada mascota${admin ? "; tócalas para agregarlas donde está el cursor" : ""}.</p>
+    <div class="campos-mensaje">${Object.entries(CAMPOS_MENSAJE_CUMPLE).map(([c, t]) =>
+      `<button type="button" class="chip" data-campo-msg="${c}"${admin ? "" : " disabled"} title="${esc(t)}">{${c}}</button>`).join("")}</div>
+    ${admin ? "" : '<p class="aviso-fijo">Solo el administrador puede cambiar los mensajes.</p>'}
+    <label for="cat-msg-cumple">Mensaje</label>
+    <textarea id="cat-msg-cumple" rows="9" maxlength="2000"${admin ? "" : " readonly"}>${esc(actual)}</textarea>
+    <p id="cat-msg-error" class="error" role="alert"></p>
+    ${admin ? `<div class="acciones-tabla"><button type="button" class="btn" id="cat-msg-guardar">Guardar mensaje</button>
+      <button type="button" class="btn alt" id="cat-msg-vital">Usar el mensaje de Vital</button></div>` : ""}
+    <h3>Así se verá</h3>
+    <p class="suave">Ejemplo con Luna, de Ana, que cumple 3 años mañana.</p>
+    <div class="vista-mensaje" id="cat-msg-vista"></div>`;
+  const campo = $("#cat-msg-cumple");
+  const pintarVista = () => { $("#cat-msg-vista").textContent = mensajeCumple(ejemplo, campo.value || MENSAJE_CUMPLE_VITAL); };
+  pintarVista();
+  if (!admin) return;
+  campo.addEventListener("input", pintarVista);
+  $$("[data-campo-msg]", caja).forEach((b) => b.addEventListener("click", () => {
+    const txt = `{${b.dataset.campoMsg}}`, ini = campo.selectionStart ?? campo.value.length, fin = campo.selectionEnd ?? ini;
+    campo.value = campo.value.slice(0, ini) + txt + campo.value.slice(fin);
+    campo.focus(); campo.setSelectionRange(ini + txt.length, ini + txt.length);
+    pintarVista();
+  }));
+  const guardar = async (texto) => {
+    $("#cat-msg-error").textContent = "";
+    const limpio = texto == null ? null : texto.trim();
+    if (limpio !== null && !limpio) { $("#cat-msg-error").textContent = "Escribe el mensaje o usa el de Vital."; return; }
+    const desconocidos = limpio ? [...limpio.matchAll(/\{(\w+)\}/g)].map((x) => x[1]).filter((c) => !(c in CAMPOS_MENSAJE_CUMPLE)) : [];
+    if (desconocidos.length) { $("#cat-msg-error").textContent = `No conozco {${desconocidos[0]}}. Usa solo: ${Object.keys(CAMPOS_MENSAJE_CUMPLE).map((c) => `{${c}}`).join(", ")}.`; return; }
+    const valor = limpio === null || limpio === MENSAJE_CUMPLE_VITAL ? null : limpio; // el de Vital se guarda vacío: si lo mejoramos, le llega a todos
+    try {
+      const filas = await q(db.from("negocios").update({ mensaje_cumpleanos: valor }).eq("id", estado.negocio.id).select("id"));
+      if (!filas.length) throw new Error("permission denied");
+      estado.negocio.mensaje_cumpleanos = valor;
+      aviso(valor ? "Listo: se guardó tu mensaje de cumpleaños." : "Listo: se usará el mensaje de Vital.");
+      if (!valor) { campo.value = MENSAJE_CUMPLE_VITAL; pintarVista(); }
+    } catch (error) {
+      aviso(mensajeError(error), true);
+    }
+  };
+  $("#cat-msg-guardar").addEventListener("click", () => guardar(campo.value));
+  $("#cat-msg-vital").addEventListener("click", () => guardar(null));
+}
+
+const CARGADORES_CAT = { razas: pestanaRazas, guias: pestanaGuias, servicios: pestanaServicios, mensajes: pestanaMensajes, negocio: pestanaNegocio };
 
 async function cargarCatalogos() {
   const caja = $("#cat-contenido");
   if (!caja) return;
+  if (!pestanasCat().some(([clave]) => clave === pestanaCat)) pestanaCat = "razas";
   try {
     await CARGADORES_CAT[pestanaCat](caja);
   } catch (error) {
@@ -377,9 +433,9 @@ async function cargarCatalogos() {
 
 PANTALLAS.catalogos = {
   html: () => `<h1>Catálogos</h1>
-    <p class="suave">Tu lista de precios por raza, las guías de la máquina, los servicios y el logo.</p>
+    <p class="suave">Tu lista de precios por raza, las guías de la máquina, los servicios, los mensajes y el logo.</p>
     <div class="tarjeta hoja-vital">
-      <div class="filtros">${Object.entries(PESTANAS_CAT).map(([clave, texto]) =>
+      <div class="filtros">${pestanasCat().map(([clave, texto]) =>
         `<button class="chip" data-pestana="${clave}" aria-pressed="${clave === pestanaCat}">${texto}</button>`).join("")}</div>
       <div id="cat-contenido"><p class="suave">Cargando…</p></div>
     </div>`,

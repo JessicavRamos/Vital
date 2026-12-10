@@ -45,6 +45,29 @@ const abrirFichaEmpresa = async (page, nombre) => {
 };
 
 test.describe("Hoy", () => {
+  test("A quién buscar: listas desplegables de tiempo y servicio, con conteos cruzados", async ({ page }) => {
+    await abrir(page, "hoy", { extra: "variosgrupos" });
+    const tramo = page.locator("#h-tramo"), grupo = page.locator("#h-grupo"), lista = page.locator("#h-pendientes");
+    await expect(tramo.locator("option")).toHaveText(["Todos (4)", "Hasta 30 días (3)", "1 a 3 meses (1)", "Más de 3 meses (0)"]);
+    await expect(tramo).toHaveValue("recientes");
+    await expect(grupo.locator("option")).toHaveText(["Todos (3)", "Antipulgas (0)", "Desparasitación (1)", "Spa (2)"]);
+    await grupo.selectOption("Desparasitación");
+    await expect(lista).toContainText("Rocky");
+    await expect(lista).not.toContainText("Simba");
+    await tramo.selectOption("todos");
+    await grupo.selectOption("Antipulgas");
+    await expect(lista).toContainText("Luna");
+    await expect(lista).toContainText("antipulgas, 40 días tarde");
+    await expect(tramo.locator("option")).toHaveText(["Todos (1)", "Hasta 30 días (0)", "1 a 3 meses (1)", "Más de 3 meses (0)"]);
+    // El buscador respeta el servicio elegido
+    await page.fill("#h-buscar-texto", "Simba");
+    await expect(lista).toContainText("Nadie coincide");
+    await page.fill("#h-buscar-texto", "");
+    await grupo.selectOption("todos");
+    await page.fill("#h-buscar-texto", "Simba");
+    await expect(lista).toContainText("Simba");
+  });
+
   test("A quién buscar: al tocar WhatsApp se abre el chat y la mascota sale de la lista (con Deshacer)", async ({ page, context }) => {
     await context.route(/wa\.me|whatsapp\.com/, (r) => r.fulfill({ body: "ok" }));
     await abrir(page, "hoy");

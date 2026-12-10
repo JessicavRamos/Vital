@@ -300,3 +300,44 @@ Característica: A quién buscar sin una lista interminable
     Cuando escribo "zzz"
     Entonces veo "Nadie coincide con «zzz»."
 ```
+
+## Filtros de "A quién buscar hoy"
+
+1. Dos listas desplegables: **Tiempo sin volver** (Todos, Hasta 30 días, 1 a 3 meses, Más de 3 meses) y **Servicio** (Todos y cada servicio con recordatorio: Spa, Desparasitación, Antipulgas…).
+2. Cada opción muestra cuántos hay, contando lo elegido en la otra lista.
+3. Los servicios salen de los grupos de recordatorio: si se crea uno nuevo, aparece solo.
+4. El buscador de texto busca en toda la lista (sin importar el tiempo), respetando el servicio elegido.
+
+
+## Cumpleaños esta semana (v25)
+
+1. En Hoy, arriba de "A quién buscar", aparece **Cumpleaños esta semana**: las mascotas que cumplen años hoy o en los próximos 6 días, según su fecha de nacimiento. Solo desde el primer año (los bebés no salen) y solo de clientes activos.
+2. Cada una muestra cuántos años cumple y cuándo ("hoy", "mañana", "el sábado 12 de diciembre"). La de hoy dice **¡Hoy!**.
+3. **WhatsApp** abre el chat con el mensaje de cumpleaños de la empresa (Catálogos → Mensajes) y la mascota sale de la lista (con **Deshacer**). Queda registrado quién la felicitó y cuándo. Una mascota no se felicita dos veces el mismo cumpleaños.
+4. **Ver los ya felicitados** las muestra y permite **Volver a la lista**.
+5. **Agendar** abre Agendar con la mascota y el teléfono.
+6. Con sedes, cada sede ve los cumpleaños de las mascotas cuyo último servicio fue en ella (como A quién buscar).
+7. Si nadie cumple esta semana, la sección no aparece. Va con el módulo de recordatorios del plan.
+8. Quien nació un 29 de febrero celebra el 28 en los años que no son bisiestos.
+9. La ficha de la mascota y Agendar muestran la insignia "¡Hoy cumple 3 años!" o "Cumple 3 años el sábado 12 de diciembre".
+
+```gherkin
+# language: es
+Característica: Cumpleaños esta semana
+
+  Escenario: Ver quién cumple
+    Dado que Luna (de Ana) nació hace 3 años hoy y Simba cumple 1 año en 3 días
+    Cuando abro Hoy
+    Entonces veo "Cumpleaños esta semana (2)" con Luna primero
+    Y Luna dice "¡Hoy! Cumple 3 años hoy. De Ana."
+
+  Escenario: Felicitar
+    Cuando toco WhatsApp en Luna
+    Entonces se abre WhatsApp con "¡Hola, Ana!" y "Luna cumple 3 años hoy", sin emojis
+    Y Luna sale de la lista con el aviso "Felicitaste a Luna: salió de la lista de cumpleaños."
+    Y puedo tocar "Deshacer" para devolverla
+
+  Escenario: Bebés y clientes inactivos
+    Dado que Toby nació hace 2 días o su dueño está inactivo
+    Entonces no aparece en Cumpleaños esta semana
+```

@@ -237,3 +237,12 @@ Estilo «La jornada»: una sola hoja blanca por pantalla, datos en frases (sin �
 5. Los baños de cuando era bebé no cuentan como su "precio habitual": al crecer se le sugiere el precio de adulto.
 6. Si la base aún no tiene v22, no aparece nada de esto y todo funciona como antes.
 
+
+## Mensajes (v25)
+
+1. Pestaña **Mensajes** con el **mensaje de cumpleaños**, el que se abre al felicitar desde Hoy.
+2. Se pueden usar estas palabras entre llaves, que se llenan solas: {cliente}, {mascota}, {edad}, {cuando}, {negocio}. Al tocarlas se agregan donde está el cursor.
+3. Abajo se ve **Así se verá** con un ejemplo (Luna, de Ana, que cumple 3 años mañana), como burbuja de WhatsApp.
+4. **Guardar mensaje** no deja guardar un mensaje vacío ni una palabra entre llaves que no exista (ej.: "No conozco {perro}").
+5. **Usar el mensaje de Vital** vuelve al mensaje original (se guarda vacío; si Vital lo mejora, le llega a la empresa).
+6. Solo el administrador lo cambia; el colaborador lo ve sin poder editarlo.

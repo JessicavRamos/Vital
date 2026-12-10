@@ -16,7 +16,8 @@ const TRAMOS_BUSCAR = [
   { id: "viejos", nombre: "Más de 3 meses", entra: (d) => d > 90 },
 ];
 const PASO_BUSCAR = 10;
-let tramoBuscar = null;   // null = el primero que tenga gente
+let tramoBuscar = null;   // null = el primero que tenga gente; "todos" = sin filtro de tiempo
+let grupoBuscar = "todos"; // servicio de recordatorio (Spa, Desparasitación, Antipulgas…) o "todos"
 let textoBuscar = "";
 let cuantosBuscar = PASO_BUSCAR;
 const claveDescarte = (x) => `${x.mascota_id}|${x.grupo}|${x.ultima_fecha}`;
@@ -131,6 +132,73 @@ async function escribirPorWhatsApp(p, mensaje) {
   }
 }
 
+/* ---------- Cumpleaños esta semana (v25) ---------- */
+let verFelicitados = false;
+async function cargarCumples() {
+  const caja = $("#h-cumples");
+  if (!caja) return;
+  let lista;
+  try { lista = await q(db.rpc("cumpleanos_proximos", { p_dias: 7 })); } catch (error) { caja.hidden = true; return; } // base sin v25
+  if (!$("#h-cumples")) return; // cambiaste de pantalla
+  // Con sedes: cada sede felicita a las mascotas cuyo último servicio fue en ella (como A quién buscar)
+  if (estado.conSedes && estado.sede) lista = lista.filter((p) => p.ultima_sede_id == null || p.ultima_sede_id === estado.sede.id);
+  const porFelicitar = lista.filter((p) => !p.felicitado_id), felicitados = lista.filter((p) => p.felicitado_id);
+  caja.hidden = !lista.length;
+  if (!lista.length) { caja.innerHTML = ""; return; }
+  const cuando = (p) => textoCuandoCumple({ fecha: p.cumple, dias: p.dias_faltan });
+  caja.innerHTML = `<h2 id="h-titulo-cumples">${icono("pastel", { tam: 20 })} Cumpleaños esta semana <span class="suave">${porFelicitar.length ? `(${porFelicitar.length})` : ""}</span></h2>
+    ${porFelicitar.length ? porFelicitar.map((p) => `<div class="buscar-item cumple-item${p.dias_faltan === 0 ? " es-hoy" : ""}">
+        <div class="buscar-datos">
+          <div class="buscar-titulo">${iconoEspecie(p.especie, 19)}<button class="enlace buscar-nombre" data-ficha="${p.mascota_id}" title="Ver ficha e historial">${esc(p.mascota)}</button></div>
+          <div class="buscar-sub">${p.dias_faltan === 0 ? '<span class="retraso hoy">¡Hoy!</span> ' : ""}Cumple ${esc(textoAnios(p.anios))} ${esc(cuando(p))}. De ${esc(p.cliente)}.</div>
+        </div>
+        <div class="buscar-acciones">
+          <button class="btn chico wa solo-icono" data-felicitar="${p.mascota_id}" title="Felicitar por WhatsApp" aria-label="Felicitar a ${esc(p.mascota)} por WhatsApp"${p.telefono ? "" : " disabled"}>${icono("whatsapp", { tam: 18 })}</button>
+          <button class="btn chico alt" data-agendar-cumple="${p.mascota_id}">Agendar</button>
+        </div></div>`).join("")
+      : '<p class="suave">Ya felicitaste a todos los de esta semana.</p>'}
+    ${felicitados.length ? `<label class="casilla"><input type="checkbox" id="h-ver-felicitados"${verFelicitados ? " checked" : ""}>
+      Ver los ya felicitados (${felicitados.length})</label>
+      ${verFelicitados ? felicitados.map((p) => `<div class="item descartado">
+        <div><button class="enlace" data-ficha="${p.mascota_id}">${esc(p.mascota)}</button>
+          <span class="suave">${esc(p.cliente)} · Felicitado el ${esc(fechaCorta(p.felicitado_en))}${p.felicitado_por ? ` · ${esc(String(p.felicitado_por).replace(/\s*\(.*\)$/, ""))}` : ""}</span></div>
+        <button class="btn chico alt" data-desfelicitar="${p.felicitado_id}">Volver a la lista</button></div>`).join("") : ""}` : ""}`;
+
+  const de = (id) => lista.find((p) => p.mascota_id === Number(id));
+  $$("[data-felicitar]", caja).forEach((b) => b.addEventListener("click", () => felicitar(de(b.dataset.felicitar))));
+  $$("[data-agendar-cumple]", caja).forEach((b) => b.addEventListener("click", () => {
+    const p = de(b.dataset.agendarCumple);
+    estado.agendarPrefill = { mascota: p.mascota, telefono: p.telefono };
+    location.hash = "#/agendar";
+  }));
+  $$("[data-ficha]", caja).forEach((b) => b.addEventListener("click", () => abrirFichaEnDialogo(Number(b.dataset.ficha), () => { cargarCumples(); return cargarHoy(); })));
+  $$("[data-desfelicitar]", caja).forEach((b) => b.addEventListener("click", () => desfelicitar(Number(b.dataset.desfelicitar))));
+  const casilla = $("#h-ver-felicitados");
+  if (casilla) casilla.addEventListener("change", (e) => { verFelicitados = e.target.checked; cargarCumples(); });
+}
+
+// Felicitar: abre WhatsApp con el mensaje y la mascota sale de la lista (con opción de deshacer).
+async function felicitar(p) {
+  window.open(enlaceWhatsApp(p.telefono, mensajeCumple(p)), "_blank", "noopener");
+  try {
+    const filas = await q(db.from("cumpleanos_felicitados").insert({ mascota_id: p.mascota_id, cumple: p.cumple }).select("id"));
+    await cargarCumples();
+    aviso(`Felicitaste a ${p.mascota}: salió de la lista de cumpleaños.`, false, { texto: "Deshacer", alHacer: () => desfelicitar(filas[0].id) });
+  } catch (error) {
+    if (/duplicate|unique|23505/i.test(String(error && (error.code || error.message)))) { await cargarCumples(); return; } // otra persona ya lo felicitó
+    aviso(mensajeError(error), true);
+  }
+}
+
+async function desfelicitar(id) {
+  try {
+    await q(db.from("cumpleanos_felicitados").delete().eq("id", id));
+    await cargarCumples();
+  } catch (error) {
+    aviso(mensajeError(error), true);
+  }
+}
+
 async function restaurarPendiente(idDescarte) {
   try {
     await q(db.from("pendientes_descartados").delete().eq("id", idDescarte));
@@ -205,20 +273,37 @@ async function cargarHoy() {
 
   if (!$("#h-pendientes")) return; // el plan no incluye recordatorios
   $("#h-cuantos-buscar").textContent = pendientes.length ? `(${pendientes.length})` : "";
-  const porTramo = TRAMOS_BUSCAR.map((t) => ({ ...t, lista: pendientes.filter((p) => t.entra(p.dias_de_retraso)) }));
-  if (!tramoBuscar || !porTramo.some((t) => t.id === tramoBuscar && t.lista.length)) {
-    tramoBuscar = (porTramo.find((t) => t.lista.length) || porTramo[0]).id;
+  // Dos listas desplegables: tiempo sin volver y servicio. Los números de cada una tienen en cuenta la otra.
+  const grupos = [...new Set(pendientes.map((p) => p.grupo))].sort(comparar);
+  if (grupoBuscar !== "todos" && !grupos.includes(grupoBuscar)) grupoBuscar = "todos";
+  const deGrupo = (p) => grupoBuscar === "todos" || p.grupo === grupoBuscar;
+  const deTramo = (p) => tramoBuscar === "todos" || TRAMOS_BUSCAR.find((t) => t.id === tramoBuscar).entra(p.dias_de_retraso);
+  if (!tramoBuscar || (tramoBuscar !== "todos" && !pendientes.some((p) => deGrupo(p) && deTramo(p)))) {
+    const conGente = TRAMOS_BUSCAR.find((t) => pendientes.some((p) => deGrupo(p) && t.entra(p.dias_de_retraso)));
+    tramoBuscar = conGente ? conGente.id : "todos";
   }
-  $("#h-buscar-controles").innerHTML = pendientes.length ? `
-    <div class="filtros tramos-buscar" role="group" aria-label="Cuánto llevan sin volver">${porTramo.map((t) =>
-      `<button type="button" class="chip" data-tramo="${t.id}" aria-pressed="${!textoBuscar && t.id === tramoBuscar}"${t.lista.length ? "" : " disabled"}>${t.nombre} (${t.lista.length})</button>`).join("")}</div>
-    <input type="search" id="h-buscar-texto" class="buscar-lista" placeholder="Buscar mascota o dueño en la lista" value="${esc(textoBuscar)}" aria-label="Buscar en A quién buscar">` : "";
+  const pintarFiltros = () => {
+    const nTramo = (t) => pendientes.filter((p) => deGrupo(p) && t.entra(p.dias_de_retraso)).length;
+    const nGrupo = (g) => pendientes.filter((p) => deTramo(p) && (g === "todos" || p.grupo === g)).length;
+    $("#h-buscar-controles").innerHTML = pendientes.length ? `
+      <div class="filtros-buscar">
+        <div><label for="h-tramo">Tiempo sin volver</label>
+          <select id="h-tramo"><option value="todos"${tramoBuscar === "todos" ? " selected" : ""}>Todos (${pendientes.filter(deGrupo).length})</option>
+          ${TRAMOS_BUSCAR.map((t) => `<option value="${t.id}"${t.id === tramoBuscar ? " selected" : ""}>${t.nombre} (${nTramo(t)})</option>`).join("")}</select></div>
+        <div><label for="h-grupo">Servicio</label>
+          <select id="h-grupo"><option value="todos"${grupoBuscar === "todos" ? " selected" : ""}>Todos (${nGrupo("todos")})</option>
+          ${grupos.map((g) => `<option value="${esc(g)}"${g === grupoBuscar ? " selected" : ""}>${esc(g)} (${nGrupo(g)})</option>`).join("")}</select></div>
+      </div>
+      <input type="search" id="h-buscar-texto" class="buscar-lista" placeholder="Buscar mascota o dueño en la lista" value="${esc(textoBuscar)}" aria-label="Buscar en A quién buscar">` : "";
+  };
+  pintarFiltros();
 
   const pintarPendientes = () => {
     const texto = sinTildes(textoBuscar);
+    // Con texto se busca en toda la lista (sin importar el tiempo), respetando el servicio elegido.
     const lista = texto
-      ? pendientes.filter((p) => sinTildes(`${p.mascota} ${p.cliente}`).includes(texto))
-      : porTramo.find((t) => t.id === tramoBuscar).lista;
+      ? pendientes.filter((p) => deGrupo(p) && sinTildes(`${p.mascota} ${p.cliente}`).includes(texto))
+      : pendientes.filter((p) => deGrupo(p) && deTramo(p));
     const visibles = lista.slice(0, cuantosBuscar);
     $("#h-pendientes").innerHTML = !pendientes.length ? '<p class="suave">Nadie por buscar por ahora.</p>'
       : !lista.length ? `<p class="suave">Nadie coincide con «${esc(textoBuscar)}».</p>`
@@ -275,18 +360,14 @@ Esperamos verlos muy pronto y seguir compartiendo momentos especiales con ustede
     }));
   };
 
-  $$("[data-tramo]", $("#h-buscar-controles")).forEach((b) => b.addEventListener("click", () => {
-    tramoBuscar = b.dataset.tramo; textoBuscar = ""; cuantosBuscar = PASO_BUSCAR;
-    $("#h-buscar-texto").value = "";
-    $$("[data-tramo]", $("#h-buscar-controles")).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-    pintarPendientes();
-  }));
-  const cajaTexto = $("#h-buscar-texto");
-  if (cajaTexto) cajaTexto.addEventListener("input", () => {
-    textoBuscar = cajaTexto.value; cuantosBuscar = PASO_BUSCAR;
-    $$("[data-tramo]", $("#h-buscar-controles")).forEach((x) => x.setAttribute("aria-pressed", String(!textoBuscar && x.dataset.tramo === tramoBuscar)));
-    pintarPendientes();
-  });
+  // Al cambiar una lista se vuelven a contar las dos y se pinta la lista desde el principio
+  const conectarFiltros = () => {
+    const tramo = $("#h-tramo"), grupo = $("#h-grupo"), caja = $("#h-buscar-texto");
+    if (tramo) tramo.addEventListener("change", () => { tramoBuscar = tramo.value; cuantosBuscar = PASO_BUSCAR; pintarFiltros(); conectarFiltros(); pintarPendientes(); });
+    if (grupo) grupo.addEventListener("change", () => { grupoBuscar = grupo.value; cuantosBuscar = PASO_BUSCAR; pintarFiltros(); conectarFiltros(); pintarPendientes(); });
+    if (caja) caja.addEventListener("input", () => { textoBuscar = caja.value; cuantosBuscar = PASO_BUSCAR; pintarPendientes(); });
+  };
+  conectarFiltros();
   pintarPendientes();
 
   // Descartados: se pueden ver y volver a poner en la lista.
@@ -327,15 +408,17 @@ PANTALLAS.hoy = {
         <h2 id="h-titulo-citas" class="oculto-visual">Citas de hoy</h2>
         <div id="h-citas" class="jornada-riel"><p class="suave">Cargando…</p></div>
       </section>
-      ${moduloActivo("recordatorios") ? `<section class="lado-hoy" aria-labelledby="h-titulo-buscar">
+      ${moduloActivo("recordatorios") ? `<div class="lado-hoy">
+        <section id="h-cumples" class="cumples-hoy" aria-labelledby="h-titulo-cumples" hidden></section>
+        <section aria-labelledby="h-titulo-buscar">
         <h2 id="h-titulo-buscar">A quién buscar hoy <span class="suave" id="h-cuantos-buscar"></span></h2>
         <p class="suave lado-ayuda">Clientes a los que ya les toca volver.</p>
         <div id="h-buscar-controles"></div>
         <div id="h-pendientes" class="lista-buscar"><p class="suave">Cargando…</p></div>
         <div id="h-buscar-mas"></div>
-        <div id="h-descartados" class="descartados"></div></section>` : ""}
+        <div id="h-descartados" class="descartados"></div></section></div>` : ""}
     </div>`,
-  despues: () => { avisoRenovacion(); if (typeof avisosNominaHoy === "function") avisosNominaHoy(); return cargarHoy(); },
+  despues: () => { avisoRenovacion(); if (typeof avisosNominaHoy === "function") avisosNominaHoy(); if (moduloActivo("recordatorios")) cargarCumples(); return cargarHoy(); },
 };
 
 // Recordatorio suave para el administrador: 3 días antes de renovar el plan, o si quedó pendiente.

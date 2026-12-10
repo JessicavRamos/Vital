@@ -8,55 +8,61 @@ const aviso = (page) => page.locator("#aviso");
 const llamadas = (page, nombre) => page.evaluate((n) => window.__log.filter((x) => x[0] === "rpc" && x[1] === n).map((x) => x[2]), nombre);
 
 test.describe("Marcar llegada y salida", () => {
-  test("NOM-01/02/14: marca llegada con sede y ubicación, luego salida", async ({ page }) => {
+  test("NOM-01/02/14: un toque registra la llegada (con sede y ubicación); luego aparece Registrar salida", async ({ page }) => {
     const errores = await preparar(page);
     await ir(page, "hoy");
-    await page.getByRole("button", { name: "Marcar llegada" }).click();
-    await page.getByRole("button", { name: "Sí, marcar llegada" }).click();
-    await expect(aviso(page)).toContainText("Llegada marcada a las");
-    await expect(page.locator("#jornada")).toContainText("Llegaste a las");
+    await page.getByRole("button", { name: "Registrar llegada" }).click();
+    await expect(aviso(page)).toHaveText(/^Hora de llegada registrada a las \d{1,2}:\d{2}\s?[ap]\.\s?m\.$/);
+    await expect(page.getByRole("button", { name: "Registrar llegada" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Registrar salida" })).toBeVisible();
+    await expect(page.locator("#jornada")).not.toContainText(/a\. m\.|p\. m\./); // no se muestran horas
     const [llegada] = await llamadas(page, "marcar_llegada");
     expect(llegada.p_sede_id).toBe(1);
     expect(llegada.p_ubicacion.lat).toBeCloseTo(4.6537, 3);
-    await page.getByRole("button", { name: "Marcar salida" }).click();
-    await page.getByRole("button", { name: "Sí, marcar salida" }).click();
-    await expect(aviso(page)).toContainText("Salida marcada a las");
-    await expect(page.locator("#jornada")).toContainText(/Hoy: .+ a .+/);
+    await page.getByRole("button", { name: "Registrar salida" }).click();
+    await expect(aviso(page)).toHaveText(/^Hora de salida registrada a las \d{1,2}:\d{2}\s?[ap]\.\s?m\.$/);
     await expect(page.locator("#jornada button")).toHaveCount(0);
+    await expect(page.locator("#jornada")).toHaveText("");
+    // El aviso se va solo
+    await expect(aviso(page)).not.toHaveClass(/visible/, { timeout: 6000 });
     expect(errores.filter((e) => !/net::|Failed to load/.test(e))).toEqual([]);
   });
 
-  test("NOM-01: también se marca desde el perfil, y arriba se actualiza", async ({ page }) => {
+  test("NOM-01: también se registra desde el perfil, y arriba se actualiza", async ({ page }) => {
     await preparar(page);
     await ir(page, "agenda");
     await page.locator("#perfil").click();
     const perfil = page.locator(".perfil-jornada");
     await expect(perfil).toContainText("Mi jornada de hoy");
-    await perfil.getByRole("button", { name: "Marcar llegada" }).click();
-    await page.getByRole("button", { name: "Sí, marcar llegada" }).click();
-    await expect(perfil).toContainText("Llegaste a las");
-    await expect(page.locator("#jornada")).toContainText("Llegaste a las");
+    await perfil.getByRole("button", { name: "Registrar llegada" }).click();
+    await expect(aviso(page)).toHaveText(/^Hora de llegada registrada a las \d{1,2}:\d{2}\s?[ap]\.\s?m\.$/);
+    await expect(perfil.getByRole("button", { name: "Registrar salida" })).toBeVisible();
+    await expect(page.locator("#jornada").getByRole("button", { name: "Registrar salida" })).toBeAttached();
+    await perfil.getByRole("button", { name: "Registrar salida" }).click();
+    await expect(perfil).toContainText("Ya registraste tu llegada y tu salida de hoy.");
   });
 
-  test("si ya marcó llegada, ofrece la salida (también al recargar)", async ({ page }) => {
+  test("si ya registró llegada, ofrece la salida (también al recargar)", async ({ page }) => {
     await preparar(page);
     await ir(page, "agenda", "yamarque");
-    await expect(page.locator("#jornada")).toContainText("Llegaste a las 8:03");
-    await expect(page.getByRole("button", { name: "Marcar salida" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Registrar salida" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Registrar llegada" })).toHaveCount(0);
   });
 
-  test("Volver no marca nada", async ({ page }) => {
+  test("los mensajes de la base se muestran tal cual (no el genérico)", async ({ page }) => {
     await preparar(page);
-    await ir(page, "hoy");
-    await page.getByRole("button", { name: "Marcar llegada" }).click();
-    await page.getByRole("button", { name: "Volver" }).click();
-    expect(await llamadas(page, "marcar_llegada")).toEqual([]);
+    await ir(page, "hoy", "yamarque");
+    const texto = await page.evaluate(async () => { const { error } = await db.rpc("marcar_llegada", { p_sede_id: 1 }); return mensajeError(error); });
+    expect(texto).toBe("Ya marcaste tu llegada hoy.");
+    // Un error técnico NO se muestra tal cual
+    const tecnico = await page.evaluate(() => mensajeError({ code: "P0001", message: "relation foo does not exist" }));
+    expect(tecnico).not.toContain("relation");
   });
 
   test("NOM-13: el colaborador marca, pero no ve Nómina ni recibe datos de nómina", async ({ page }) => {
     await preparar(page);
     await ir(page, "hoy", "empleado");
-    await expect(page.getByRole("button", { name: "Marcar llegada" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Registrar llegada" })).toBeVisible();
     await expect(page.locator('.lateral a[href="#/nomina"]')).toHaveCount(0);
     const rpcs = await page.evaluate(() => window.__log.filter((x) => x[0] === "rpc").map((x) => x[1]));
     expect(rpcs.filter((n) => /nomina|liquidacion|marcaciones|pago|ajuste/.test(n))).toEqual([]);
@@ -155,6 +161,29 @@ test.describe("Liquidación de la quincena", () => {
     await page.getByRole("button", { name: "Guardar corrección" }).click();
     await expect(aviso(page)).toContainText("Corrección guardada");
     await expect(page.locator("#nm-alertas")).not.toContainText("no marcó salida");
+  });
+});
+
+test.describe("Turnos incompletos (menos de la mitad del turno)", () => {
+  test("no se pagan hasta revisarlos; al revisarlos, sí", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "nomina", "incompleto");
+    await expect(page.locator("#nm-alertas")).toContainText("menos de la mitad del turno Mañana");
+    const qAnterior = await page.evaluate(() => quincenaAnterior(quincenaDe(hoyISO())).inicio);
+    await page.selectOption("#nm-quincena", qAnterior);
+    const andres = page.locator(".liquidacion", { hasText: "Andrés" });
+    await expect(andres).toContainText("1 turno incompleto");
+    await expect(andres.getByRole("button", { name: "Ya le pagamos" })).toBeDisabled();
+    await page.locator("#nm-alertas").getByRole("button", { name: "Revisar" }).click();
+    await page.fill("#co-motivo", "Revisado: se paga completo");
+    await page.getByRole("button", { name: "Guardar corrección" }).click();
+    await expect(page.locator("#nm-alertas")).not.toContainText("menos de la mitad");
+  });
+
+  test("Hoy avisa los turnos incompletos al administrador", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "hoy", "incompleto");
+    await expect(page.locator("#h-nomina")).toContainText("1 turno incompleto");
   });
 });
 

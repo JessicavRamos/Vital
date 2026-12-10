@@ -27,3 +27,22 @@ for (const tema of ["light", "dark"]) {
     }
   });
 }
+
+// Cumpleaños (v25): Hoy con la lista de cumpleaños y Catálogos → Mensajes
+for (const tema of ["light", "dark"]) {
+  test.describe(`Accesibilidad (axe) · cumpleaños · ${tema === "light" ? "claro" : "oscuro"}`, () => {
+    test.use({ colorScheme: tema });
+    test.skip(!AxeBuilder, "Falta instalar axe: corre  npm install");
+    for (const [nombre, ruta, pestana] of [["hoy con cumpleaños", "hoy", null], ["catálogos mensajes", "catalogos", "mensajes"]]) {
+      test(nombre, async ({ page }) => {
+        await preparar(page);
+        await ir(page, ruta, "cumples");
+        if (pestana) { await page.locator(`[data-pestana="${pestana}"]`).click(); await expect(page.locator("#cat-msg-vista")).not.toBeEmpty(); }
+        else await expect(page.locator(".cumple-item").first()).toBeVisible();
+        const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+        const graves = r.violations.filter((v) => ["serious", "critical"].includes(v.impact));
+        expect(graves.map((v) => `${v.id} → ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+      });
+    }
+  });
+}

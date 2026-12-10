@@ -17,7 +17,7 @@ Base: `sql-v20-nomina.sql`. Pantalla: `nomina.js`.
 ## Reglas de negocio
 
 ### Marcación (NOM-01, NOM-02, NOM-14)
-1. El botón **Marcar llegada / Marcar salida** está en la barra de arriba (todas las pantallas) y en **Mi perfil** (clic en tu nombre), para todos los roles.
+1. El botón **Registrar llegada** está en la barra de arriba (todas las pantallas) y en **Mi perfil** (clic en tu nombre), para todos los roles. Con un toque se registra, sale el aviso "Hora de llegada registrada a las 9:17 a. m." (se va solo; la hora es la que guardó el sistema) y el botón cambia a **Registrar salida**, que avisa "Hora de salida registrada a las …". Después de la salida ya no hay botón. Fuera de ese aviso no se muestran horas.
 2. Una sola llegada y una sola salida por persona y día. No hay salida sin llegada.
 3. La hora es la del servidor, no la del equipo. Nadie marca por otro: la base usa siempre el usuario de la sesión.
 4. Si el navegador da permiso, se guarda la ubicación (latitud, longitud y precisión). Sin permiso, se marca igual.
@@ -44,6 +44,7 @@ Base: `sql-v20-nomina.sql`. Pantalla: `nomina.js`.
 2. Con turno "Automático", el turno se vuelve a reconocer con las horas corregidas.
 3. Un día sin salida aparece como alerta en Hoy y en Nómina. Mientras exista, esa quincena no se puede pagar.
 4. El administrador puede agregar un día que la persona olvidó marcar por completo.
+5. **Turno incompleto (v24)**: si alguien trabaja menos de la mitad de su turno, sale en "Para revisar" (Nómina y Hoy), no se suma a la liquidación y la quincena no se puede pagar hasta que el administrador lo revise. Se revisa corrigiéndolo: ajustando las horas o confirmándolas con un motivo (por ejemplo "revisado, se paga completo").
 
 ### Liquidación y pago (NOM-08, NOM-09, NOM-15, NOM-16)
 1. Quincenas: del 1 al 15 se paga el 15; del 16 al fin de mes se paga el 1 del mes siguiente.
@@ -61,6 +62,15 @@ Base: `sql-v20-nomina.sql`. Pantalla: `nomina.js`.
 1. El colaborador solo marca y ve sus horas de hoy. No recibe marcaciones, turnos, valores, liquidaciones ni pagos: la base no se los entrega.
 2. Todo lo que mueve plata lo calcula la base, no el navegador.
 
+## Hallazgos de QA (10/12/2026)
+
+| Hallazgo | Arreglo |
+|---|---|
+| Los mensajes de la base salían como "No se pudo completar…" | Todo mensaje propio de la base (código P0001) se muestra tal cual |
+| El aviso de la hora terminaba con doble punto ("a. m..") | Corregido |
+| "Nuevo valor" de un turno no se guardaba (faltaba permiso) | v23 |
+| Un turno de pocos minutos se contaba como turno completo | v24: turno incompleto |
+
 ## Escenarios
 
 ```gherkin
@@ -69,9 +79,9 @@ Característica: Nómina y turnos
 
   Escenario: Marcar llegada y salida
     Dado que soy colaborador de "Sede principal"
-    Cuando toco "Marcar llegada" y confirmo
-    Entonces veo "Llegaste a las" con la hora del servidor
-    Y no puedo marcar otra llegada hoy
+    Cuando toco "Registrar llegada"
+    Entonces veo el aviso "Hora de llegada registrada a las <hora en que toqué el botón>" y el botón cambia a "Registrar salida"
+    Y no puedo registrar otra llegada hoy
 
   Escenario: Reconocer el turno al marcar la salida
     Dado que llegué a las 8:05 a. m.

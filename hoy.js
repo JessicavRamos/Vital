@@ -159,7 +159,8 @@ async function cargarHoy() {
   const pendientes = todosPendientes.filter((p) => !idDescarte.has(claveDescarte(p)));
   const descartados = todosPendientes.filter((p) => idDescarte.has(claveDescarte(p)));
 
-  $("#h-resumen").innerHTML = resumenDelDia(citas, serviciosMes);
+  // Cifras del día: citas, pendientes, realizadas, lo cobrado y lo que falta por cobrar
+  if ($("#h-cifras")) $("#h-cifras").innerHTML = citas.length ? htmlResumenAgenda(citas) : "";
   $("#h-citas").innerHTML = htmlJornada(citas);
 
   $$("[data-terminar]", $("#h-citas")).forEach((b) => b.addEventListener("click", () =>
@@ -278,7 +279,7 @@ Esperamos verlos muy pronto y seguir compartiendo momentos especiales con ustede
 PANTALLAS.hoy = {
   html: () => `<header class="hoy-cabeza">
       <h1 id="h-saludo">${esc(saludoDelDia())}</h1>
-      <p class="hoy-resumen" id="h-resumen">Es ${esc(fechaLarga().replace(",", ""))}.</p>
+      <div id="h-cifras" class="hoy-cifras"></div>
     </header>
     <div id="h-renovacion"></div>
     <div class="hoja-hoy${moduloActivo("recordatorios") ? "" : " sin-lado"}">

@@ -122,9 +122,42 @@ test.describe("Catálogos (administrador)", () => {
 });
 
 test.describe("Clientes", () => {
-  test("muestra todas las mascotas aunque sean más de 1.000", async ({ page }) => {
+  test("con muchas mascotas muestra de a 50, con el total y 'Ver más'", async ({ page }) => {
     await abrir(page, "clientes", { extra: "muchas" });
-    await expect(page.locator("#c-lista")).toContainText("1203");
+    const lista = page.locator("#c-lista");
+    await expect(lista).toContainText("Mostrando 50 de 1.203 registros");
+    await expect(lista.locator("tbody tr")).toHaveCount(50);
+    await lista.getByRole("button", { name: "Ver 50 más" }).click();
+    await expect(lista).toContainText("Mostrando 100 de 1.203 registros");
+    await expect(lista.locator("tbody tr")).toHaveCount(100);
+    // Solo se piden 50 filas por vez a la base
+    const lecturas = await page.evaluate(() => window.__lecturas.filter((x) => x.t === "mascotas_resumen").map((x) => x.filas));
+    expect(Math.max(...lecturas)).toBeLessThanOrEqual(50);
+  });
+
+  test("la búsqueda la hace la base: encuentra una mascota que no estaba en la primera página", async ({ page }) => {
+    await abrir(page, "clientes", { extra: "muchas" });
+    await expect(page.locator("#c-lista")).toContainText("1.203");
+    await page.fill("#c-buscar", "Extra 1199");
+    await expect(page.locator("#c-lista tbody tr")).toHaveCount(1);
+    await expect(page.locator("#c-lista")).toContainText("Extra 1199");
+    await expect(page.locator("#c-lista")).toContainText("1 registro");
+  });
+
+  test("ordenar y filtrar por columna también lo hace la base, sobre todas las mascotas", async ({ page }) => {
+    await abrir(page, "clientes", { extra: "muchas" });
+    const lista = page.locator("#c-lista");
+    await expect(lista).toContainText("1.203");
+    // Filtro de especie: gato (solo Simba entre 1.203)
+    await lista.locator('select[data-filtro-col="1"]').selectOption("gato");
+    await expect(lista.locator("tbody tr")).toHaveCount(1);
+    await expect(lista).toContainText("Simba");
+    await lista.getByRole("button", { name: "Limpiar filtros" }).click();
+    await expect(lista).toContainText("Mostrando 50 de 1.203");
+    // Orden descendente por mascota: la primera es la última del alfabeto entre TODAS
+    const orden = lista.locator("button.orden", { hasText: "Mascota" });
+    await orden.click(); await expect(lista.locator("tbody tr").first()).toContainText("Extra 0000");
+    await orden.click(); await expect(lista.locator("tbody tr").first()).toContainText("Simba");
   });
 
   test("registrar una visita anterior la guarda con su fecha real", async ({ page }) => {
@@ -178,14 +211,11 @@ test.describe("Videos (oculto)", () => {
 });
 
 test.describe("Reportes", () => {
-  test("descarga el respaldo completo con una hoja por tabla", async ({ page }) => {
+  test("ya no muestra la sección de respaldo de la base de datos", async ({ page }) => {
     await abrir(page, "reportes");
-    await page.getByRole("button", { name: /respaldo completo/ }).click();
-    await expect(aviso(page)).toContainText("Respaldo descargado");
-    const excel = await page.evaluate(() => window.__excel);
-    expect(excel.nombre).toMatch(/^Respaldo_PetGarden_\d{4}-\d{2}-\d{2}\.xlsx$/);
-    expect(excel.hojas[0]).toBe("Contenido");
-    expect(excel.hojas).toEqual(expect.arrayContaining(["clientes", "citas", "servicios", "razas"]));
+    await expect(page.locator("#rep-resultado")).toContainText("hiciste");
+    await expect(page.getByText("Respaldo de la base de datos")).toHaveCount(0);
+    await expect(page.locator("#rep-respaldo")).toHaveCount(0);
   });
 });
 
@@ -872,7 +902,7 @@ test.describe("Diseño La jornada (Hoy)", () => {
   test("saludo, resumen del día en una frase y citas en la jornada", async ({ page }) => {
     await abrir(page, "hoy");
     await expect(page.locator("#h-saludo")).toContainText(/Buen(os|as) (días|tardes|noches)/);
-    await expect(page.locator("#h-resumen")).toContainText("Tienes 2 citas");
+    await expect(page.locator("#h-cifras")).toContainText("2 citas");
     await expect(page.locator("#h-citas .jornada-cita")).toHaveCount(2);
   });
 
@@ -891,7 +921,9 @@ test.describe("Diseño La jornada (Hoy)", () => {
   test("Agenda: citas con ícono de especie y resumen en una frase", async ({ page }) => {
     await abrir(page, "agenda");
     await expect(page.locator('#lista-agenda .ico-especie[aria-label="perro"]').first()).toBeVisible();
-    await expect(page.locator("#lista-agenda .resumen-agenda")).toContainText("2 citas: 1 pendiente y 1 realizada");
+    await expect(page.locator("#lista-agenda .resumen-agenda")).toContainText("2 citas");
+    await expect(page.locator("#lista-agenda .resumen-agenda")).toContainText("Cobrado $35.000");
+    await expect(page.locator("#lista-agenda .resumen-agenda")).toContainText("Por cobrar $40.000");
     await expect(page.locator("#agenda-titulo")).toContainText("Hoy, ");
   });
 
@@ -981,3 +1013,10 @@ test.describe("v19 · Diseño La jornada en todas las pantallas", () => {
     }
   });
 });
+
+test("Hoy muestra las cifras del día: lo cobrado y lo que falta por cobrar", async ({ page }) => {
+  await abrir(page, "hoy");
+  await expect(page.locator("#h-cifras .resumen-agenda")).toContainText("Cobrado $35.000");
+  await expect(page.locator("#h-cifras .resumen-agenda")).toContainText("Por cobrar $40.000");
+});
+

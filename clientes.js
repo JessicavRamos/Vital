@@ -13,37 +13,90 @@ const enDialogo = () => {
   return !!d && d.open;
 };
 
+// La lista se pide a la base de a PAGINA_CLIENTES: así sigue rápida con miles de mascotas.
+// La base hace la búsqueda, el orden y los filtros de columna; la pantalla solo dibuja lo que llega.
+const PAGINA_CLIENTES = 50;
+let turnoClientes = 0; // si escribes rápido, solo cuenta la respuesta de la última búsqueda
+
+function columnasClientes() {
+  return [
+    { titulo: "Mascota", campo: "mascota", valor: (f) => f.mascota },
+    { titulo: "Especie", campo: "especie", valor: (f) => f.especie, filtro: "lista", opciones: ["perro", "gato"] },
+    { titulo: "Raza", campo: "raza", valor: (f) => f.raza ?? "", filtro: "lista",
+      opciones: [...new Set(C.razas.map((r) => r.nombre))].sort(comparar) },
+    { titulo: "Dueño", campo: "cliente", valor: (f) => f.cliente },
+    { titulo: "Teléfonos", campo: "telefono", valor: (f) => f.telefono },
+    { titulo: "Visitas", campo: "visitas", valor: (f) => Number(f.visitas) || 0, clase: "num" },
+    { titulo: "Última visita", campo: "ultima_visita", valor: (f) => f.ultima_visita ?? "", filtro: "fecha" },
+  ];
+}
+
+// Arma la consulta con la búsqueda, los filtros y el orden elegidos en la tabla.
+function consultaClientes(st, columnas, desde) {
+  const t = terminoSeguro($("#c-buscar").value);
+  let consulta = db.from("mascotas_resumen").select("*", { count: "exact" });
+  if (!$("#c-inactivos").checked) consulta = consulta.eq("activo", true);
+  if (t) consulta = consulta.or(filtroBusqueda(t));
+  Object.entries(st.filtros).forEach(([i, valor]) => {
+    const c = columnas[i];
+    if (!valor || !c) return;
+    if (c.filtro === "lista") consulta = consulta.eq(c.campo, c.opciones.find((o) => sinTildes(o) === valor) ?? valor);
+    if (c.filtro === "fecha") consulta = consulta.eq(c.campo, valor);
+  });
+  const orden = st.orden !== null && columnas[st.orden] ? columnas[st.orden] : null;
+  if (orden) consulta = consulta.order(orden.campo, { ascending: st.dir === 1, nullsFirst: false });
+  return consulta.order("mascota").order("mascota_id").range(desde, desde + PAGINA_CLIENTES - 1);
+}
+
 async function listarClientes() {
   const lista = $("#c-lista");
   if (!lista) return;
-  const t = terminoSeguro($("#c-buscar").value);
+  const turno = ++turnoClientes;
   try {
-    const soloActivos = !$("#c-inactivos").checked;
-    // Trae todas las mascotas (de a 1.000 por vez), sin límite fijo.
-    const filas = await traerTodo(() => {
-      let consulta = db.from("mascotas_resumen").select("*").order("mascota").order("mascota_id");
-      if (soloActivos) consulta = consulta.eq("activo", true);
-      if (t) consulta = consulta.or(filtroBusqueda(t));
-      return consulta;
-    });
-    if (!$("#c-lista")) return;
-    if (!filas.length) {
+    const columnas = columnasClientes();
+    const st = ESTADO_TABLAS.clientes || (ESTADO_TABLAS.clientes = { orden: null, dir: 1, filtros: {} });
+    // Los filtros de texto por columna ya no existen: el buscador de arriba busca en mascota, dueño y teléfonos.
+    Object.keys(st.filtros).forEach((i) => { if (!columnas[i] || !columnas[i].filtro) delete st.filtros[i]; });
+    let filas = [], total = 0, tabla = null;
+    const pedir = async (desde) => {
+      const { data, count, error } = await consultaClientes(st, columnas, desde);
+      if (error) throw error;
+      return { data: data || [], count: count ?? (data || []).length };
+    };
+    const recargar = async () => {
+      const mio = ++turnoClientes;
+      const r = await pedir(0);
+      if (mio !== turnoClientes || !$("#c-lista")) return;
+      filas = r.data; total = r.count;
+      tabla.actualizar(filas, total);
+      C.unica = total === 1 ? filas[0].mascota_id : null;
+    };
+    const primera = await pedir(0);
+    if (turno !== turnoClientes || !$("#c-lista")) return; // llegó otra búsqueda después
+    filas = primera.data; total = primera.count;
+    if (!total && !Object.values(st.filtros).some(Boolean)) {
       lista.innerHTML = '<p class="suave">No encontré coincidencias.</p>';
+      C.unica = null;
       return;
     }
-    tablaInteractiva(lista, {
+    tabla = tablaInteractiva(lista, {
       id: "clientes",
       filas,
+      columnas,
       vacio: "Ninguna mascota coincide con los filtros.",
-      columnas: [
-        { titulo: "Mascota", valor: (f) => f.mascota, filtro: "texto" },
-        { titulo: "Especie", valor: (f) => f.especie, filtro: "lista" },
-        { titulo: "Raza", valor: (f) => f.raza ?? "", filtro: "lista" },
-        { titulo: "Dueño", valor: (f) => f.cliente, filtro: "texto" },
-        { titulo: "Teléfonos", valor: (f) => f.telefono, texto: (f) => [f.telefono, f.telefono2].join(" "), filtro: "texto" },
-        { titulo: "Visitas", valor: (f) => Number(f.visitas) || 0, filtro: false, clase: "num" },
-        { titulo: "Última visita", valor: (f) => f.ultima_visita ?? "", filtro: "fecha" },
-      ],
+      remoto: {
+        total, pagina: PAGINA_CLIENTES,
+        alCambiar: () => recargar().catch((e) => mostrarError(lista, e)),
+        alVerMas: async () => {
+          try {
+            const mio = turnoClientes;
+            const r = await pedir(filas.length);
+            if (mio !== turnoClientes || !$("#c-lista")) return;
+            filas = filas.concat(r.data); total = r.count;
+            tabla.actualizar(filas, total);
+          } catch (e) { mostrarError(lista, e); }
+        },
+      },
       fila: (f) => `<tr${C.sel && C.sel.m.mascota_id === f.mascota_id ? ' class="activa"' : ""}>
         <td><span class="nombre-con-especie">${iconoEspecie(f.especie, 19)}<button class="enlace" data-id="${f.mascota_id}">${esc(f.mascota)}</button></span>${f.activo ? "" : ' <span class="suave">(inactivo)</span>'}</td>
         <td>${esc(f.especie)}</td><td>${esc(f.raza ?? "—")}</td>
@@ -52,13 +105,12 @@ async function listarClientes() {
       alPintar: (tbody) => $$("button[data-id]", tbody).forEach((b) =>
         b.addEventListener("click", () => abrirFicha(Number(b.dataset.id)))),
     });
-    C.unica = filas.length === 1 ? filas[0].mascota_id : null;
+    C.unica = total === 1 ? filas[0].mascota_id : null;
   } catch (error) {
-    mostrarError(lista, error);
+    if (turno === turnoClientes) mostrarError(lista, error);
   }
 }
 
-// Abre la ficha dentro de la pantalla Clientes (o dentro de una ventana).
 async function abrirFicha(mascotaId) {
   const ficha = $("#c-ficha");
   if (!ficha) return;
@@ -429,7 +481,7 @@ async function editarServicio(id, alGuardar) {
 
 PANTALLAS.clientes = {
   html: () => `<h1>Clientes y mascotas</h1>
-    <p class="suave">Busca por mascota, dueño o cualquiera de los dos teléfonos, y abre la ficha para ver y editar todo. Haz clic en un encabezado para ordenar.</p>
+    <p class="suave">Busca por mascota, dueño o cualquiera de los dos teléfonos, y abre la ficha para ver y editar todo. Haz clic en un encabezado para ordenar. Se muestran de a 50.</p>
     <div class="columnas derecha ancha">
       <div class="tarjeta hoja-vital">
         <label for="c-buscar">Buscar</label>

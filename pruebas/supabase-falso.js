@@ -110,6 +110,12 @@
   if (location.search.includes("muchas")) {
     for (let i = 0; i < 1200; i++) T.mascotas_resumen.push({ mascota_id: 1000 + i, mascota: "Extra " + String(i).padStart(4, "0"), especie: "perro", raza: "Criollo", raza_id: 1, cliente_id: 2, cliente: "Carlos", telefono: "3105556677", visitas: 0, ultima_visita: null, activo: true });
   }
+  // ?xss: nombres con código malicioso; la página debe mostrarlos como texto, nunca ejecutarlos.
+  if (location.search.includes("xss")) {
+    const malo = '<img src=x onerror="window.__xss=1">';
+    T.clientes[0].nombre = "Ana " + malo; T.mascotas_resumen[0].mascota = "Luna " + malo; T.mascotas_resumen[0].cliente = "Ana " + malo;
+    T.pendientes[0].mascota = "Luna " + malo; T.razas[0].nombre = "Criollo " + malo; T.negocios[0].nombre = "Pet " + malo; if (T.agenda[0]) { T.agenda[0].mascota = "Luna " + malo; T.agenda[0].cliente = "Ana " + malo; }
+  }
   const esEmpleado = location.search.includes("empleado");
   // Lo que la base (RLS) no le deja cambiar al colaborador: la actualización no devuelve filas.
   const SOLO_ADMIN = { pagos: ["insert", "update", "delete"], razas: ["insert", "update", "delete"], grupos_recordatorio: ["insert", "update", "delete"], tipos_servicio: ["insert", "update", "delete"], videos: ["delete"] };
@@ -130,14 +136,20 @@
 
   class B {
     constructor(t) { this.t = t; this.f = []; this.op = "select"; this.o = []; this.lim = null; this.rg = null; this.one = false; this.ret = false; }
-    select(_c, opts) { if (this.op !== "select") this.ret = true; this.cnt = opts && opts.count; return this; }
+    select(_c, opts) { if (this.op !== "select") this.ret = true; this.cnt = opts && opts.count; this.head = opts && opts.head; return this; }
     eq(c, v) { this.f.push((r) => r[c] === v); return this; }
     neq(c, v) { this.f.push((r) => r[c] !== v); return this; }
     gte(c, v) { this.f.push((r) => r[c] != null && r[c] >= v); return this; }
     lte(c, v) { this.f.push((r) => r[c] != null && r[c] <= v); return this; }
     lt(c, v) { this.f.push((r) => r[c] != null && r[c] < v); return this; }
     in(c, vs) { this.f.push((r) => vs.includes(r[c])); return this; }
-    or() { return this; }
+    // Como PostgREST: "col.ilike.*texto*,col2.ilike.*texto*" = alguna de las columnas contiene el texto
+    or(expr) {
+      const partes = String(expr).split(",").map((x) => x.match(/^(\w+)\.ilike\.\*(.*)\*$/)).filter(Boolean);
+      if (partes.length) this.f.push((r) => partes.some(([, c, t]) => String(r[c] ?? "").toLowerCase().includes(t.toLowerCase())));
+      return this;
+    }
+    ilike(c, patron) { const t = String(patron).replace(/^\*|\*$/g, "").replace(/^%|%$/g, "").toLowerCase(); this.f.push((r) => String(r[c] ?? "").toLowerCase().includes(t)); return this; }
     order(c, o) { this.o.push([c, !o || o.ascending !== false]); return this; }
     limit(n) { this.lim = n; return this; }
     range(a, b) { this.rg = [a, b]; return this; }
@@ -209,15 +221,17 @@
       }
       let fs = tabla.filter(pasa);
       for (const [c, asc] of [...this.o].reverse()) fs = fs.slice().sort((a, b) => (a[c] > b[c] ? 1 : a[c] < b[c] ? -1 : 0) * (asc ? 1 : -1));
+      const total = fs.length;
+      if (this.cnt && this.head) return { count: total, data: null, error: null };
       if (this.rg) fs = fs.slice(this.rg[0], this.rg[1] + 1);
       if (this.lim) fs = fs.slice(0, this.lim);
-      if (this.cnt) return { count: fs.length, data: null, error: null };
+      (window.__lecturas = window.__lecturas || []).push({ t: this.t, filas: fs.length, total });
       if (this.t === "perfiles") fs = fs.map((p) => {
         const n = T.negocios.find((x) => x.id === p.negocio_id && (x.activo || esDalu));
         return { ...p, negocios: n ? { ...n, planes: T.planes.find((pl) => pl.id === n.plan_id) || null } : null };
       });
       if (this.one) return { data: fs[0] || null, error: fs[0] || this.maybe ? null : { message: "no rows" } };
-      return { data: JSON.parse(JSON.stringify(fs)), error: null };
+      return { data: JSON.parse(JSON.stringify(fs)), error: null, ...(this.cnt ? { count: total } : {}) };
     }
   }
   let sesion = { user: { id: "u1", email: "a@b.co", user_metadata: { nombre: "Jessica" } } };

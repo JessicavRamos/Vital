@@ -293,16 +293,20 @@ function comparar(a, b) {
                 texto: (fila) => lo que se filtra (si no, se usa valor),
                 filtro: "texto" | "lista" | false, ordenable: true|false, clase }]
    fila: (fila) => "<tr>…</tr>"     alPintar: (tbody, filasVisibles) => conectar botones */
-function tablaInteractiva(caja, { id, columnas, filas, fila, alPintar, vacio = "No hay datos para mostrar." }) {
+// remoto (opcional): la base ordena, filtra y entrega de a páginas (para listas que crecen mucho).
+//   { total, alCambiar(st), alVerMas() } — devuelve { actualizar(filas, total) } para repintar solo el cuerpo.
+//   En modo remoto las columnas con filtro "lista" deben traer sus opciones (c.opciones).
+function tablaInteractiva(caja, { id, columnas, filas, fila, alPintar, vacio = "No hay datos para mostrar.", remoto = null }) {
   const st = ESTADO_TABLAS[id] || (ESTADO_TABLAS[id] = { orden: null, dir: 1, filtros: {} });
   const textoDe = (c, r) => sinTildes(c.texto ? c.texto(r) : c.valor ? c.valor(r) : "");
-  const opciones = (c) => [...new Map(filas.map((r) => {
+  const opciones = (c) => c.opciones ? [...new Map(c.opciones.filter(Boolean).map((o) => [sinTildes(o), o])).entries()]
+    : [...new Map(filas.map((r) => {
     const original = String((c.texto ? c.texto(r) : c.valor(r)) ?? "").trim();
     return [sinTildes(original), original];
   }).filter(([clave]) => clave)).entries()].sort((a, b) => comparar(a[1], b[1]));
   // Si un filtro de lista quedó con un valor que ya no existe (por ejemplo, se borró la fila), se limpia.
   columnas.forEach((c, i) => {
-    if (c.filtro === "lista" && st.filtros[i] && !opciones(c).some(([clave]) => clave === st.filtros[i])) delete st.filtros[i];
+    if (c.filtro === "lista" && st.filtros[i] && !remoto && !opciones(c).some(([clave]) => clave === st.filtros[i])) delete st.filtros[i];
   });
 
   caja.innerHTML = `<div class="tabla-scroll"><table class="interactiva">
@@ -319,17 +323,19 @@ function tablaInteractiva(caja, { id, columnas, filas, fila, alPintar, vacio = "
           : ""}</th>`).join("")}</tr></thead>
     <tbody></tbody></table></div>
     <div class="pie-tabla"><p class="suave conteo" aria-live="polite"></p>
-      <button type="button" class="btn chico alt limpiar-filtros" hidden>✕ Limpiar filtros</button></div>`;
+      <button type="button" class="btn chico alt limpiar-filtros" hidden>✕ Limpiar filtros</button></div>
+    ${remoto ? '<button type="button" class="btn alt ver-mas-tabla" hidden>Ver más</button>' : ""}`;
 
   const tbody = $("tbody", caja), conteo = $(".conteo", caja);
+  let total = remoto ? remoto.total : filas.length;
   function pintarCuerpo() {
-    let lista = filas.filter((r) => columnas.every((c, i) => {
+    let lista = remoto ? filas : filas.filter((r) => columnas.every((c, i) => {
       const f = st.filtros[i];
       if (!f) return true;
       if (c.filtro === "fecha") return String(c.dia ? c.dia(r) : c.valor(r) ?? "").slice(0, 10) === f;
       return c.filtro === "lista" ? textoDe(c, r) === f : textoDe(c, r).includes(sinTildes(f));
     }));
-    if (st.orden !== null && columnas[st.orden]) {
+    if (!remoto && st.orden !== null && columnas[st.orden]) {
       const c = columnas[st.orden];
       lista = lista.slice().sort((a, b) => comparar(c.valor(a), c.valor(b)) * st.dir);
     }
@@ -340,9 +346,15 @@ function tablaInteractiva(caja, { id, columnas, filas, fila, alPintar, vacio = "
       if (columnas[i] && columnas[i].titulo) td.dataset.label = columnas[i].titulo;
       td.innerHTML = `<div class="celda">${td.innerHTML}</div>`;
     }));
-    conteo.textContent = lista.length === filas.length
-      ? `${filas.length} ${filas.length === 1 ? "registro" : "registros"}`
-      : `Mostrando ${lista.length} de ${filas.length} registros`;
+    const de = remoto ? total : filas.length;
+    conteo.textContent = lista.length === de
+      ? `${de.toLocaleString("es-CO")} ${de === 1 ? "registro" : "registros"}`
+      : `Mostrando ${lista.length.toLocaleString("es-CO")} de ${de.toLocaleString("es-CO")} registros`;
+    if (remoto) {
+      const verMas = $(".ver-mas-tabla", caja), faltan = de - lista.length;
+      verMas.hidden = faltan <= 0;
+      verMas.textContent = `Ver ${Math.min(faltan, remoto.pagina || 50)} más`;
+    }
     $$("button.orden", caja).forEach((b) => {
       const activa = Number(b.dataset.col) === st.orden;
       b.closest("th").setAttribute("aria-sort", activa ? (st.dir === 1 ? "ascending" : "descending") : "none");
@@ -357,20 +369,38 @@ function tablaInteractiva(caja, { id, columnas, filas, fila, alPintar, vacio = "
     st.filtros = {};
     st.orden = null;
     st.dir = 1;
+    if (remoto) {
+      $$("[data-filtro-col]", caja).forEach((e) => { e.value = ""; });
+      return remoto.alCambiar(st);
+    }
     tablaInteractiva(caja, { id, columnas, filas, fila, alPintar, vacio }); // se vuelve a dibujar con todo vacío
   });
+  const avisarCambio = remoto ? debounce(() => remoto.alCambiar(st), 300) : null;
+  if (remoto) $(".ver-mas-tabla", caja).addEventListener("click", (e) => { e.target.disabled = true; remoto.alVerMas(); });
   $$("button.orden", caja).forEach((b) => b.addEventListener("click", () => {
     const col = Number(b.dataset.col);
     if (st.orden !== col) { st.orden = col; st.dir = 1; }
     else if (st.dir === 1) st.dir = -1;
     else st.orden = null; // tercer clic: sin orden
+    if (remoto) return remoto.alCambiar(st);
     pintarCuerpo();
   }));
   $$("[data-filtro-col]", caja).forEach((entrada) => entrada.addEventListener("input", () => {
     st.filtros[Number(entrada.dataset.filtroCol)] = entrada.value;
+    if (remoto) return avisarCambio();
     pintarCuerpo();
   }));
   pintarCuerpo();
+  return {
+    // Repinta solo el cuerpo (los filtros y su foco se quedan como están)
+    actualizar(nuevas, nuevoTotal) {
+      filas = nuevas;
+      if (nuevoTotal != null) total = nuevoTotal;
+      const verMas = $(".ver-mas-tabla", caja);
+      if (verMas) verMas.disabled = false;
+      pintarCuerpo();
+    },
+  };
 }
 
 // Trae TODAS las filas de una consulta (Supabase entrega máximo 1.000 por vez).

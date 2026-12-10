@@ -484,14 +484,9 @@ PANTALLAS.reportes = {
         <div><button class="btn" id="rep-excel" type="button" disabled>${icono("descargar", { tam: 17 })} Descargar Excel</button></div>
       </div>
     </div>
-    <div id="rep-resultado"><p class="suave">Calculando…</p></div>
-    ${moduloActivo("respaldo") ? `<div class="tarjeta hoja-vital">
-      <h2>Respaldo de la base de datos</h2>
-      <p class="suave">Descarga una copia de <strong>todas</strong> tus tablas (clientes, mascotas, citas, servicios, precios…)
-      en un Excel. Si algún día se pierde o se daña algo, con este archivo se puede recuperar.</p>
-      <p class="suave" id="rep-ultimo-respaldo"></p>
-      <button class="btn alt" id="rep-respaldo" type="button">${icono("descargar", { tam: 17 })} Descargar respaldo completo</button>
-    </div>` : ""}`;
+    <div id="rep-resultado"><p class="suave">Calculando…</p></div>`;
+    // La sección "Respaldo de la base de datos" se quitó de la pantalla (nov. 2026).
+    // La función descargarRespaldo() sigue en este archivo por si se quiere volver a mostrar.
   },
   despues: async () => {
     $$("[data-rango]").forEach((b) => b.addEventListener("click", () => {

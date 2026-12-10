@@ -3,11 +3,14 @@
   "private": true,
   "description": "Sistema de agenda de Pet Garden (sitio estático + Supabase).",
   "scripts": {
-    "test": "playwright test",
+    "test": "playwright test --project=sitio",
     "test:ver": "playwright test --headed",
-    "test:reporte": "playwright show-report pruebas/reporte"
+    "test:reporte": "playwright show-report pruebas/reporte",
+    "test:accesibilidad": "playwright test --project=accesibilidad",
+    "test:todo": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "1.56.0"
+    "@playwright/test": "1.56.0",
+    "@axe-core/playwright": "4.10.2"
   }
 }

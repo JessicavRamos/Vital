@@ -586,6 +586,7 @@ details.plegable table.interactiva thead{position:sticky;top:0;z-index:2;backgro
 
 .sel-plan{min-width:7.5rem;width:auto}
 .uso-negocio{white-space:nowrap;font-size:.85rem}
+@media (max-width:420px){.uso-negocio{white-space:normal}}
 /* Suscripción */
 .sus-tarjeta{background:linear-gradient(135deg,var(--realce),var(--tarjeta) 70%)}
 .sus-cabeza{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
@@ -966,3 +967,9 @@ th,table.interactiva td::before,.cal-semana span,.sus-etiqueta,.firma-producto{t
 /* Estados en palabras (no píldoras) dentro de las hojas */
 .hoja-principal .etiqueta.ok,.hoja-principal .etiqueta.gris{background:none;padding:0;font-size:.9rem}
 .hoja-principal .etiqueta.ok{color:var(--ok)}.hoja-principal .etiqueta.gris{color:var(--suave)}
+
+/* Franja con las cifras del día (como antes): citas, pendientes, realizadas, cobrado y por cobrar */
+.resumen-agenda{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 14px;margin:6px 0 12px;background:var(--realce);border-radius:12px;font-size:.95rem;color:var(--tinta)}
+.resumen-agenda b{font-family:Fredoka,Nunito,sans-serif;font-size:1.08rem;color:var(--marca)}
+.hoy-cifras .resumen-agenda{margin:12px 0 0;max-width:max-content}
+@media (max-width:700px){.resumen-agenda{gap:4px 12px;font-size:.88rem}.hoy-cifras .resumen-agenda{max-width:none}}

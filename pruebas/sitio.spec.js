@@ -303,7 +303,7 @@ test.describe("Suscripción y pagos", () => {
     await expect(page.locator("#s-estado-pago")).toHaveText("Al día");
     await expect(page.locator("#s-estado")).toContainText("Premium");
     await expect(page.locator("#s-desde")).toHaveText("Cliente desde octubre de 2026");
-    await expect(page.locator("#s-plan li.si")).toHaveCount(7);
+    await expect(page.locator("#s-plan li.si")).toHaveCount(8);
     await expect(page.locator("#s-plan li.no")).toHaveCount(0);
     const proximo = await page.evaluate(() => window.__T.pagos[1].proximo_pago);
     await expect(page.locator("#s-proximo")).toHaveText(await page.evaluate((f) => fechaPago(f), proximo));

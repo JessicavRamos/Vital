@@ -1,4 +1,4 @@
-:root{--fondo:#EEF6F6;--tarjeta:#fff;--tinta:#12303A;--suave:#5A7580;--marca:#0F5C6B;--sobre-marca:#fff;--sol:#F6C945;--sobre-sol:#12303A;--linea:#CFE2E4;--alerta:#B3412E;--ok:#2E7D4F;--realce:#E3F1F2;--marca-oscura:#0A4350}
+:root{--fondo:#EEF6F6;--tarjeta:#fff;--tinta:#12303A;--suave:#527079;--marca:#0F5C6B;--sobre-marca:#fff;--sol:#F6C945;--sobre-sol:#12303A;--linea:#CFE2E4;--alerta:#B3412E;--ok:#2E7D4F;--realce:#E3F1F2;--marca-oscura:#0A4350}
 @media (prefers-color-scheme:dark){:root{--fondo:#0D1F25;--tarjeta:#16303A;--tinta:#E8F2F3;--suave:#92AEB6;--marca:#4FB6C6;--sobre-marca:#0D1F25;--linea:#254652;--alerta:#F08A76;--ok:#6FCF97;--realce:#1D3C47;--marca-oscura:#2E8FA0}}
 *,*::before,*::after{box-sizing:border-box}
 html,body{height:100%}
@@ -164,7 +164,7 @@ option,optgroup{background-color:var(--tarjeta);color:var(--tinta)}
 .acceso::before,.acceso::after{content:"";position:fixed;border-radius:50%;pointer-events:none}
 .acceso::before{width:min(60vmax,640px);aspect-ratio:1;top:-16vmin;left:-12vmin;background:rgba(255,255,255,.07)}
 .acceso::after{width:min(45vmax,480px);aspect-ratio:1;bottom:-14vmin;right:-10vmin;background:rgba(246,201,69,.18)}
-.acceso-caja{--tarjeta:#fff;--tinta:#12303A;--suave:#5A7580;--linea:#CFE2E4;--marca:#0F5C6B;--sobre-marca:#fff;--alerta:#B3412E;--sol:#F6C945;--sobre-sol:#12303A;
+.acceso-caja{--tarjeta:#fff;--tinta:#12303A;--suave:#527079;--linea:#CFE2E4;--marca:#0F5C6B;--sobre-marca:#fff;--alerta:#B3412E;--sol:#F6C945;--sobre-sol:#12303A;
   position:relative;z-index:1;margin:auto;display:grid;grid-template-columns:1fr 1fr;width:min(980px,100%);border-radius:24px;overflow:hidden;background:#fff;color:#12303A;box-shadow:0 30px 80px rgba(0,0,0,.4)}
 .acceso-marca{display:grid;place-content:center;justify-items:center;gap:6px;padding:clamp(24px,5vw,56px);text-align:center;background:linear-gradient(160deg,#E3F1F2,#CFE8EB)}
 .acceso-marca h1{font-size:clamp(1.6rem,3.2vw,2.4rem);margin:10px 0 0;color:#0F5C6B}
@@ -517,7 +517,7 @@ dialog .aviso-fijo{font-size:.9rem}
 }
 
 /* ===== Versión 10: roles y Usuarios ===== */
-.lateral .usuario .rol-usuario{display:block;font:600 .75rem Nunito,sans-serif;opacity:.8;margin-top:2px;padding-left:24px}
+.lateral .usuario .rol-usuario{display:block;font:600 .75rem Nunito,sans-serif;color:#D9EEF1;margin-top:2px;padding-left:24px}
 .tabla-permisos{font-size:.88rem}
 .tabla-permisos td:not(:first-child),.tabla-permisos th:not(:first-child){text-align:center;width:96px}
 .pasos{padding-left:20px;margin:6px 0 10px}
@@ -535,7 +535,7 @@ td select[data-rol]{min-width:150px}
 /* Firma del producto (DALU Vital) */
 .firma-producto{margin:22px 0 0;text-align:center;font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--suave)}
 .firma-producto strong{color:var(--tinta);font-weight:700}
-.lateral .firma-producto{margin:12px 0 0;color:var(--sobre-marca);opacity:.7}
+.lateral .firma-producto{margin:12px 0 0;color:#C9E3E7}
 
 /* Multinegocio: invitaciones, negocios y enlaces */
 .fila-form{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:end}
@@ -748,8 +748,10 @@ tr.fila-elegida{background:var(--realce)}
 .jornada-sub{color:var(--suave);font-size:.92rem;margin-top:2px}
 .ico-especie{color:var(--suave)}
 .jornada-cita.actual .ico-especie{color:var(--marca)}
-.jornada-cita.hecha .jornada-hora,.jornada-cita.hecha .jornada-nombre,.jornada-cita.hecha .jornada-precio,
-.jornada-cita.hecha .jornada-sub,.jornada-cita.hecha .ico-especie{opacity:.6}
+/* Citas terminadas: atenuadas con color (no con transparencia) para que se sigan leyendo bien */
+.jornada-cita.hecha .jornada-hora,.jornada-cita.hecha .jornada-hora b,.jornada-cita.hecha .jornada-nombre,.jornada-cita.hecha .jornada-nombre .enlace,
+.jornada-cita.hecha .jornada-precio,.jornada-cita.hecha .jornada-sub{color:var(--suave)}
+.jornada-cita.hecha .ico-especie{opacity:.6}
 .nota-cita{font-size:.78rem;font-weight:700;border-radius:8px;padding:1px 8px}
 .nota-cita.medicado{background:#FFF4CC;color:#7A5C00}
 .nota-cita.terminada{color:var(--ok);padding:0}
@@ -973,3 +975,81 @@ th,table.interactiva td::before,.cal-semana span,.sus-etiqueta,.firma-producto{t
 .resumen-agenda b{font-family:Fredoka,Nunito,sans-serif;font-size:1.08rem;color:var(--marca)}
 .hoy-cifras .resumen-agenda{margin:12px 0 0;max-width:max-content}
 @media (max-width:700px){.resumen-agenda{gap:4px 12px;font-size:.88rem}.hoy-cifras .resumen-agenda{max-width:none}}
+
+/* ---------- Nómina y turnos ---------- */
+.jornada-marcar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.jornada-marcar:empty{display:none}
+.jornada-marcar .btn{display:inline-flex;align-items:center;gap:6px}
+.jornada-estado{font-weight:700;font-size:.9rem;color:var(--tinta)}
+.perfil-jornada{border:1px solid var(--linea);border-radius:12px;padding:10px 12px;margin:8px 0 14px}
+.perfil-jornada h3{margin:0 0 8px;font-size:.95rem}
+.perfil-jornada .jornada-marcar{width:auto}
+.nomina-vistas{flex-wrap:wrap;margin:6px 0 4px}
+.aviso-nomina{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 12px;padding:12px 14px;border-radius:12px;border:1px solid var(--marca);background:var(--realce)}
+.aviso-nomina.alerta{border-color:var(--alerta);background:rgba(240,138,118,.10)}
+.aviso-nomina p{margin:0;flex:1 1 320px}
+.aviso-nomina .ico{vertical-align:-3px}
+.lista-alertas{margin:6px 0 0;padding-left:20px}
+.lista-alertas li{margin:3px 0}
+.filtros-nomina{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+.filtros-nomina>div,.filtros-nomina>label{flex:1 1 200px;min-width:0}
+.filtros-nomina select{max-width:100%}
+.filtros-nomina .filtro-quincena{flex:0 1 420px}
+.filtros-nomina .filtro-boton{flex:0 1 auto}
+.liquidaciones{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px}
+.liquidacion{border:1px solid var(--linea);border-radius:16px;padding:14px 16px;background:var(--tarjeta);display:flex;flex-direction:column;gap:6px;min-width:0}
+.liquidacion.pagada{background:var(--realce)}
+.liquidacion header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.liquidacion h3{margin:0;font-size:1.05rem}
+.liq-lineas{list-style:none;margin:0;padding:0}
+.liq-lineas li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--linea);font-size:.94rem}
+.liq-lineas li>span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.liq-descuento summary{cursor:pointer;font-size:.92rem;padding:4px 0}
+.liq-total{display:flex;justify-content:space-between;align-items:baseline;margin:6px 0 0;font-size:1.05rem}
+.liq-total strong{font:600 1.35rem Fredoka,sans-serif;color:var(--marca)}
+.acciones-liq{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px}
+.acciones-liq .btn,.historial-pagos summary,.tabla-turnos .btn{display:inline-flex;align-items:center;gap:6px}
+.pequeno{font-size:.85rem}
+.cal-semana-nombres,.cal-mes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal-semana-nombres span{text-align:center;font-weight:700;color:var(--suave);font-size:.85rem;padding:4px 0}
+.cal-dia{min-height:92px;border:1px solid var(--linea);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.cal-dia.vacio{border:0}
+.cal-dia.hoy{border-color:var(--marca);box-shadow:inset 0 0 0 1px var(--marca)}
+.cal-num{font-weight:700;font-size:.9rem}
+.cal-num .cal-semana{display:none}
+.cal-turno{font-size:.8rem;line-height:1.25;border-radius:8px;padding:3px 6px;background:var(--realce);overflow:hidden;text-overflow:ellipsis}
+.cal-turno.clase-doble{background:rgba(246,201,69,.25)}
+.cal-turno.clase-tarde{background:rgba(79,182,198,.18)}
+.historial-pagos{list-style:none;margin:0;padding:0}
+.historial-pagos>li{border-bottom:1px solid var(--linea)}
+.historial-pagos summary{display:flex;justify-content:space-between;gap:12px;padding:10px 0;cursor:pointer;list-style:none}
+.historial-pagos summary::-webkit-details-marker{display:none}
+.hp-total{font-weight:700;white-space:nowrap}
+.hp-detalle{padding:0 0 12px}
+.historial-cambios{margin-top:10px;font-size:.9rem}
+.historial-cambios ul{padding-left:18px;margin:6px 0}
+.tabla-turnos tr.inactivo td{opacity:.6}
+.reglas-nomina .dos{max-width:560px}
+@media (max-width:720px){
+  .cal-semana-nombres{display:none}
+  .cal-mes{grid-template-columns:minmax(0,1fr)}
+  .cal-dia{min-height:0;flex-direction:row;flex-wrap:wrap;align-items:center}
+  .cal-dia.vacio,.cal-dia.sin-turnos{display:none}
+  .cal-num{flex:0 0 74px}
+  .cal-num .cal-semana{display:inline}
+  .jornada-marcar{width:100%}
+}
+
+/* Contraste en modo oscuro (axe): etiquetas sobre verde/coral claros con letra oscura, amarillo más claro */
+@media (prefers-color-scheme:dark){
+  .etiqueta.ok,.etiqueta.atrasada{color:#0D1F25}
+  .retraso.leve{color:#D9B44A}
+}
+/* Menú lateral en pantallas bajas: se compacta y, si aún no cabe, se desplaza por dentro (no se sale del fondo) */
+@media (min-width:861px){
+  .lateral{overflow-y:auto;overscroll-behavior:contain}
+}
+@media (min-width:861px) and (max-height:760px){
+  .lateral nav a{padding-top:7px;padding-bottom:7px}
+  .lateral .pie .firma-producto{margin-top:6px}
+}

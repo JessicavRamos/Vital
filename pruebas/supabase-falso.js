@@ -37,9 +37,9 @@
     pendientes_descartados: [],
     servicios_anulados: [],
     planes: [
-      { id: "basico", nombre: "Esencial", orden: 1, precio_mensual: 80000, max_sedes: 1, max_usuarios: 3, recordatorios: true, reportes: true, respaldo: true, historia_clinica: false },
-      { id: "profesional", nombre: "Profesional", orden: 2, precio_mensual: 120000, max_sedes: 2, max_usuarios: 8, recordatorios: true, reportes: true, respaldo: true, historia_clinica: true },
-      { id: "premium", nombre: "Premium", orden: 3, precio_mensual: 180000, max_sedes: 5, max_usuarios: 20, recordatorios: true, reportes: true, respaldo: true, historia_clinica: true },
+      { id: "basico", nombre: "Esencial", orden: 1, precio_mensual: 80000, max_sedes: 1, max_usuarios: 3, recordatorios: true, reportes: true, respaldo: true, historia_clinica: false, nomina: true },
+      { id: "profesional", nombre: "Profesional", orden: 2, precio_mensual: 120000, max_sedes: 2, max_usuarios: 8, recordatorios: true, reportes: true, respaldo: true, historia_clinica: true, nomina: true },
+      { id: "premium", nombre: "Premium", orden: 3, precio_mensual: 180000, max_sedes: 5, max_usuarios: 20, recordatorios: true, reportes: true, respaldo: true, historia_clinica: true, nomina: true },
     ],
     negocios: [
       { id: 1, nombre: "Pet Garden", slug: "petgarden", activo: !location.search.includes("pausado"),
@@ -114,16 +114,63 @@
   if (location.search.includes("xss")) {
     const malo = '<img src=x onerror="window.__xss=1">';
     T.clientes[0].nombre = "Ana " + malo; T.mascotas_resumen[0].mascota = "Luna " + malo; T.mascotas_resumen[0].cliente = "Ana " + malo;
-    T.pendientes[0].mascota = "Luna " + malo; T.razas[0].nombre = "Criollo " + malo; T.negocios[0].nombre = "Pet " + malo; if (T.agenda[0]) { T.agenda[0].mascota = "Luna " + malo; T.agenda[0].cliente = "Ana " + malo; }
+    T.pendientes[0].mascota = "Luna " + malo; T.razas[0].nombre = "Criollo " + malo; T.negocios[0].nombre = "Pet " + malo; T.perfiles[1].nombre = "Andrés " + malo; if (T.agenda[0]) { T.agenda[0].mascota = "Luna " + malo; T.agenda[0].cliente = "Ana " + malo; }
+  }
+
+  // ---------- Nómina (v20) ----------
+  // ?sinnomina (la base aún no tiene la nómina), ?yamarque (Jessica ya marcó llegada hoy), ?sinsalida (Andrés dejó un día sin salida),
+  // ?diadepago (hay una quincena anterior por pagar: sale el aviso en Hoy), ?sinnominaplan (plan sin el módulo)
+  const sinNomina = location.search.includes("sinnomina");
+  const finMes = (a, m) => new Date(Date.UTC(a, m, 0)).getUTCDate();
+  const dd = (n) => String(n).padStart(2, "0");
+  const quincena = (f) => {
+    const [a, m, d] = f.split("-").map(Number); const mes = `${a}-${dd(m)}`;
+    if (d <= 15) return { inicio: `${mes}-01`, fin: `${mes}-15`, dia_pago: `${mes}-15` };
+    return { inicio: `${mes}-16`, fin: `${mes}-${finMes(a, m)}`, dia_pago: m === 12 ? `${a + 1}-01-01` : `${a}-${dd(m + 1)}-01` };
+  };
+  const sumar = (f, n) => { const x = new Date(f + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const qActual = quincena(hoy), qAnterior = quincena(sumar(qActual.inicio, -1));
+  const hora = (f, h) => `${f}T${h}:00-05:00`;
+  T.nomina_config = [{ negocio_id: 1, corte_llegada: "11:30:00", corte_salida: "17:30:00", gracia_min: 10, bloque_min: 10, valor_bloque: 500, alerta_tarde_min: 60 }];
+  T.turnos = [];
+  T.turnos_valores = [];
+  T.sedes.filter((x) => x.negocio_id === 1).forEach((sd, i) => [["Mañana", "manana", "08:00:00", "14:15:00", 38000], ["Tarde", "tarde", "14:15:00", "21:00:00", 38000], ["Doble", "doble", "09:00:00", "21:00:00", 70000]]
+    .forEach(([nombre, clase, ini, fin, valor], j) => {
+      const id = 10 * (i + 1) + j + 1;
+      T.turnos.push({ id, negocio_id: 1, sede_id: sd.id, nombre, clase, hora_inicio: ini, hora_fin: fin, activo: true, orden: j + 1 });
+      T.turnos_valores.push({ id: id * 10, negocio_id: 1, turno_id: id, valor, desde: "2026-01-01", creado_por: "DALU" });
+    }));
+  T.marcaciones = [];
+  T.marcaciones_cambios = [];
+  T.nomina_pagos = [];
+  T.nomina_ajustes = [];
+  const marc = (usuario, fecha, lle, sal, turnoId, extra = {}) => T.marcaciones.push({ id: T.marcaciones.length + 1, negocio_id: 1, sede_id: 1, usuario_id: usuario, fecha,
+    llegada: hora(fecha, lle), salida: sal ? hora(fecha, sal) : null, turno_id: sal ? turnoId : null, minutos_tarde: 0, minutos_temprano: 0,
+    ubicacion_llegada: { lat: 4.71, lng: -74.07, precision: 15 }, ubicacion_salida: null, corregida: false, ...extra });
+  marc("u2", qActual.inicio, "08:00", "14:15", 11);
+  marc("u2", sumar(qActual.inicio, 1), "09:00", "21:00", 13);
+  marc("u2", sumar(qActual.inicio, 2), "08:25", "14:15", 11, { minutos_tarde: 25 });
+  marc("u1", qActual.inicio, "14:15", "21:00", 12);
+  marc("u2", qAnterior.inicio, "08:00", "14:15", 11);
+  if (location.search.includes("sinsalida")) marc("u2", sumar(qAnterior.inicio, 1), "08:05", null, null);
+  if (location.search.includes("yamarque")) marc("u1", hoy, "08:03", null, null);
+  if (location.search.includes("diadepago")) marc("u1", sumar(qAnterior.inicio, 2), "08:00", "14:15", 11);
+  // Un pago viejo (para el historial): Andrés, quincena anterior
+  if (!location.search.includes("diadepago") && !location.search.includes("sinsalida")) {
+    T.nomina_pagos.push({ id: 1, negocio_id: 1, usuario_id: "u2", periodo_inicio: qAnterior.inicio, periodo_fin: qAnterior.fin, total: 38000, total_ajustes: 0,
+      descuento_sugerido: 0, descuento_aplicado: 0, medio: "nequi", pagado_en: qAnterior.dia_pago + "T20:00:00Z", pagado_por: "Jessica (a@b.co)",
+      detalle: { turnos: [{ sede: "Sede principal", turno: "Mañana", cantidad: 1, valor: 38000, subtotal: 38000 }], ajustes: [], total: 38000 } });
   }
   const esEmpleado = location.search.includes("empleado");
   // Lo que la base (RLS) no le deja cambiar al colaborador: la actualización no devuelve filas.
+  const SOLO_ADMIN_LEER = ["turnos", "turnos_valores", "nomina_config", "marcaciones", "marcaciones_cambios"];
   const SOLO_ADMIN = { pagos: ["insert", "update", "delete"], razas: ["insert", "update", "delete"], grupos_recordatorio: ["insert", "update", "delete"], tipos_servicio: ["insert", "update", "delete"], videos: ["delete"] };
   // Los videos de prueba sin negocio son de Pet Garden (negocio 1).
   T.videos.forEach((v) => { if (v.negocio_id === undefined) v.negocio_id = 1; });
   // Planes con módulos apagados (para probar los límites del plan)
   if (location.search.includes("sinrecordatorios")) T.planes.forEach((p) => { p.recordatorios = false; });
   if (location.search.includes("sinreportes")) T.planes.forEach((p) => { p.reportes = false; });
+  if (location.search.includes("sinnominaplan")) T.planes.forEach((p) => { p.nomina = false; });
   // Todo lo que ya existe es de la sede principal; los precios de las razas quedan en la sede 1 (y en la 2 si existe)
   ["agenda", "citas", "servicios", "historial"].forEach((t) => T[t].forEach((r) => { if (r.sede_id === undefined) { r.sede_id = 1; r.sede = "Sede principal"; } }));
   T.pendientes.forEach((p) => { p.ultima_sede_id = 1; });
@@ -180,7 +227,7 @@
       const pausado = sesion && !esDalu && !(T.negocios.find((n) => n.id === mi) || {}).activo;
       if (this.t === "pagos" && sesion && !esDalu) return { data: this.op === "select" ? [] : null,
         error: this.op === "select" ? null : { message: 'new row violates row-level security policy for table "pagos"' } };
-      const pasa = (r) => (this.t === "negocios" || this.t === "planes" || (deMiNegocio(r) && !(pausado && r.negocio_id !== undefined && this.t !== "perfiles")))
+      const pasa = (r) => !(esEmpleado && SOLO_ADMIN_LEER.includes(this.t)) && (this.t === "negocios" || this.t === "planes" || (deMiNegocio(r) && !(pausado && r.negocio_id !== undefined && this.t !== "perfiles")))
         && this.f.every((fn) => fn(r));
       // Empresa en pausa: la base no deja escribir (solo lectura)
       if (["insert", "update", "delete", "upsert"].includes(this.op) && sesion && !esDalu
@@ -234,6 +281,116 @@
       return { data: JSON.parse(JSON.stringify(fs)), error: null, ...(this.cnt ? { count: total } : {}) };
     }
   }
+
+  // Lógica de nómina de mentira (la real está en sql-v20-nomina.sql y se prueba aparte en la base)
+  function rpcNomina(n, d) {
+    if (sinNomina) return { error: `Could not find the function public.${n} in the schema cache` };
+    const yo = sesion && sesion.user.id;
+    const persona = (id) => { const p = T.perfiles.find((x) => x.id === id); return p ? (p.nombre || p.correo) : "?"; };
+    const horaBog = (f) => new Date(f).toLocaleTimeString("en-GB", { timeZone: "America/Bogota", hour: "2-digit", minute: "2-digit" });
+    const hoyMarc = () => T.marcaciones.find((m) => m.usuario_id === yo && m.fecha === hoy);
+    if (n === "mi_marcacion_hoy") { const m = hoyMarc(); return { data: { llegada: m ? m.llegada : null, salida: m ? m.salida : null } }; }
+    if (n === "marcar_llegada") {
+      if (hoyMarc()) return { error: "Ya marcaste tu llegada hoy." };
+      const ahora = new Date().toISOString();
+      T.marcaciones.push({ id: T.marcaciones.length + 1, negocio_id: 1, sede_id: d.p_sede_id || 1, usuario_id: yo, fecha: hoy, llegada: ahora, salida: null, turno_id: null,
+        minutos_tarde: 0, minutos_temprano: 0, ubicacion_llegada: d.p_ubicacion || null, ubicacion_salida: null, corregida: false });
+      return { data: { llegada: ahora, salida: null } };
+    }
+    if (n === "marcar_salida") {
+      const m = hoyMarc(); if (!m) return { error: "Primero marca tu llegada." }; if (m.salida) return { error: "Ya marcaste tu salida hoy." };
+      m.salida = new Date(Date.now() + 1000).toISOString(); m.turno_id = 12; m.ubicacion_salida = d.p_ubicacion || null;
+      return { data: { llegada: m.llegada, salida: m.salida } };
+    }
+    if (esEmpleado) return { error: "Esta acción es solo para el administrador." };
+    const valor = (turnoId, fecha) => { const v = T.turnos_valores.filter((x) => x.turno_id === turnoId && x.desde <= fecha).sort((a, b) => (a.desde < b.desde ? 1 : -1))[0]; return v ? Number(v.valor) : 0; };
+    const desc = (min) => (min <= 10 ? 0 : Math.floor(min / 10) * 500);
+    const pagada = (u, f) => T.nomina_pagos.some((p) => p.usuario_id === u && p.periodo_inicio === quincena(f).inicio);
+    const liquidar = (u, inicio) => {
+      const qz = quincena(inicio);
+      const ms = T.marcaciones.filter((m) => m.usuario_id === u && m.fecha >= qz.inicio && m.fecha <= qz.fin);
+      const grupos = {};
+      ms.filter((m) => m.salida && m.turno_id).forEach((m) => {
+        const t = T.turnos.find((x) => x.id === m.turno_id); const sd = T.sedes.find((x) => x.id === m.sede_id);
+        const k = `${sd.nombre}|${t.nombre}|${valor(t.id, m.fecha)}`;
+        grupos[k] = grupos[k] || { sede: sd.nombre, turno: t.nombre, cantidad: 0, valor: valor(t.id, m.fecha), subtotal: 0 };
+        grupos[k].cantidad++; grupos[k].subtotal += valor(t.id, m.fecha);
+      });
+      const turnos = Object.values(grupos);
+      const ajustes = T.nomina_ajustes.filter((a) => a.usuario_id === u && a.fecha >= qz.inicio && a.fecha <= qz.fin);
+      const descuentos = ms.filter((m) => m.salida).map((m) => ({ fecha: m.fecha, tarde: m.minutos_tarde, temprano: m.minutos_temprano, valor: desc(m.minutos_tarde) + desc(m.minutos_temprano) })).filter((x) => x.valor > 0);
+      const tt = turnos.reduce((s, x) => s + x.subtotal, 0), ta = ajustes.reduce((s, x) => s + x.valor, 0);
+      return { periodo_inicio: qz.inicio, periodo_fin: qz.fin, dia_pago: qz.dia_pago, turnos, total_turnos: tt, ajustes, total_ajustes: ta, descuentos,
+        descuento_sugerido: descuentos.reduce((s, x) => s + x.valor, 0), sin_salida: ms.filter((m) => !m.salida).length, total_sin_descuento: tt + ta };
+    };
+    const liquidacionQuincena = (fecha) => {
+      const qz = quincena(fecha);
+      const gente = [...new Set([...T.marcaciones.filter((m) => m.fecha >= qz.inicio && m.fecha <= qz.fin).map((m) => m.usuario_id),
+        ...T.nomina_ajustes.filter((a) => a.fecha >= qz.inicio && a.fecha <= qz.fin).map((a) => a.usuario_id),
+        ...T.nomina_pagos.filter((p) => p.periodo_inicio === qz.inicio).map((p) => p.usuario_id)])];
+      return gente.map((u) => { const p = T.nomina_pagos.find((x) => x.usuario_id === u && x.periodo_inicio === qz.inicio);
+        return { usuario_id: u, persona: persona(u), rol: (T.perfiles.find((x) => x.id === u) || {}).rol, pagada: !!p, liquidacion: p ? p.detalle : liquidar(u, qz.inicio),
+          pago: p ? { id: p.id, total: p.total, medio: p.medio, pagado_en: p.pagado_en, pagado_por: p.pagado_por, descuento_aplicado: p.descuento_aplicado } : null };
+      }).sort((a, b) => (a.persona < b.persona ? -1 : 1));
+    };
+    if (n === "personas_nomina") return { data: T.perfiles.filter((p) => p.negocio_id === 1).map((p) => ({ id: p.id, persona: p.nombre || p.correo, rol: p.rol })) };
+    if (n === "nomina_alertas") return { data: [
+      ...T.marcaciones.filter((m) => !m.salida && m.fecha < hoy).map((m) => ({ tipo: "sin_salida", marcacion_id: m.id, fecha: m.fecha, persona: persona(m.usuario_id), detalle: "Marcó llegada a las 8:05 a. m. y no marcó salida." })),
+      ...T.marcaciones.filter((m) => m.minutos_tarde > 60).map((m) => ({ tipo: "muy_tarde", marcacion_id: m.id, fecha: m.fecha, persona: persona(m.usuario_id), detalle: `Llegó ${m.minutos_tarde} minutos tarde.` }))] };
+    if (n === "liquidacion_quincena") return { data: liquidacionQuincena(d.p_fecha) };
+    if (n === "nomina_por_pagar") {
+      const salida = [];
+      [qActual, qAnterior].forEach((qz) => { if (sumar(qz.dia_pago, -1) <= hoy) liquidacionQuincena(qz.inicio).filter((l) => !l.pagada && l.liquidacion.total_sin_descuento)
+        .forEach((l) => salida.push({ periodo_inicio: qz.inicio, periodo_fin: qz.fin, dia_pago: qz.dia_pago, usuario_id: l.usuario_id, persona: l.persona, total: l.liquidacion.total_sin_descuento })); });
+      return { data: salida };
+    }
+    if (n === "pagar_quincena") {
+      if (pagada(d.p_usuario, d.p_fecha)) return { error: "Esa quincena ya está pagada." };
+      const l = liquidar(d.p_usuario, d.p_fecha);
+      if (l.sin_salida) return { error: "Hay días sin salida en esta quincena. Complétalos antes de pagar." };
+      const descuento = d.p_aplicar_descuento ? l.descuento_sugerido : 0;
+      const pago = { id: T.nomina_pagos.length + 10, negocio_id: 1, usuario_id: d.p_usuario, periodo_inicio: l.periodo_inicio, periodo_fin: l.periodo_fin,
+        total: l.total_sin_descuento - descuento, total_ajustes: l.total_ajustes, descuento_sugerido: l.descuento_sugerido, descuento_aplicado: descuento, medio: d.p_medio,
+        pagado_en: new Date().toISOString(), pagado_por: "Jessica (a@b.co)", detalle: { ...l, descuento_aplicado: descuento, total: l.total_sin_descuento - descuento } };
+      T.nomina_pagos.push(pago);
+      return { data: { id: pago.id, total: pago.total } };
+    }
+    if (n === "agregar_ajuste") {
+      if (!d.p_nota || d.p_nota.trim().length < 3) return { error: "La nota es obligatoria." };
+      if (pagada(d.p_usuario, d.p_fecha)) return { error: "Esa quincena ya está pagada: agrega el ajuste en la siguiente." };
+      const id = T.nomina_ajustes.length + 1;
+      T.nomina_ajustes.push({ id, usuario_id: d.p_usuario, fecha: d.p_fecha, valor: d.p_valor, nota: d.p_nota, automatico: false });
+      return { data: id };
+    }
+    if (n === "quitar_ajuste") { T.nomina_ajustes = T.nomina_ajustes.filter((a) => a.id !== d.p_id); return { data: null }; }
+    if (n === "marcaciones_periodo") return { data: T.marcaciones.filter((m) => m.fecha >= d.p_desde && m.fecha <= d.p_hasta && (!d.p_usuario || m.usuario_id === d.p_usuario) && (!d.p_sede || m.sede_id === d.p_sede))
+      .sort((a, b) => (a.fecha + a.llegada < b.fecha + b.llegada ? -1 : 1))
+      .map((m) => { const t = T.turnos.find((x) => x.id === m.turno_id) || {}; const sd = T.sedes.find((x) => x.id === m.sede_id) || {};
+        return { ...m, sede: sd.nombre, persona: persona(m.usuario_id), turno: t.nombre || null, clase: t.clase || null, pagada: pagada(m.usuario_id, m.fecha) }; }) };
+    if (n === "corregir_marcacion") {
+      if (!d.p_motivo || d.p_motivo.trim().length < 3) return { error: "Escribe el motivo de la corrección." };
+      const m = T.marcaciones.find((x) => x.id === d.p_id); if (!m) return { error: "No encontré esa marcación." };
+      if (d.p_salida && d.p_salida <= d.p_llegada) return { error: "La salida debe ser después de la llegada." };
+      const antes = { llegada: m.llegada, salida: m.salida, turno: (T.turnos.find((x) => x.id === m.turno_id) || {}).nombre || null };
+      m.llegada = d.p_llegada; m.salida = d.p_salida; m.corregida = true;
+      const h = horaBog(d.p_llegada), hs = d.p_salida ? horaBog(d.p_salida) : null;
+      m.turno_id = !hs ? null : d.p_turno_id || (h < "11:30" && hs >= "17:30" ? 13 : hs < "17:30" ? 11 : 12);
+      const despues = { llegada: m.llegada, salida: m.salida, turno: (T.turnos.find((x) => x.id === m.turno_id) || {}).nombre || null };
+      T.marcaciones_cambios.push({ id: T.marcaciones_cambios.length + 1, marcacion_id: m.id, cambiado_por: "Jessica (a@b.co)", cambiado_en: new Date().toISOString(), motivo: d.p_motivo, antes, despues });
+      return { data: null };
+    }
+    if (n === "agregar_marcacion") {
+      const fecha = new Date(d.p_llegada).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+      if (T.marcaciones.some((m) => m.usuario_id === d.p_usuario && m.fecha === fecha)) return { error: "Esa persona ya tiene marcación ese día: corrígela en vez de agregar otra." };
+      const h = horaBog(d.p_llegada), hs = horaBog(d.p_salida);
+      T.marcaciones.push({ id: T.marcaciones.length + 1, negocio_id: 1, sede_id: d.p_sede_id, usuario_id: d.p_usuario, fecha, llegada: d.p_llegada, salida: d.p_salida,
+        turno_id: d.p_turno_id || (h < "11:30" && hs >= "17:30" ? 13 : hs < "17:30" ? 11 : 12), minutos_tarde: 0, minutos_temprano: 0, corregida: true });
+      return { data: T.marcaciones.length };
+    }
+    if (n === "historial_pagos") return { data: T.nomina_pagos.filter((p) => (!d.p_mes || p.periodo_inicio.slice(0, 7) === d.p_mes.slice(0, 7)) && (!d.p_usuario || p.usuario_id === d.p_usuario))
+      .map((p) => ({ ...p, persona: persona(p.usuario_id) })) };
+    return { error: "rpc sin simular: " + n };
+  }
   let sesion = { user: { id: "u1", email: "a@b.co", user_metadata: { nombre: "Jessica" } } };
   const esDalu = location.search.includes("dalu");
   function miNegocio() { const p = T.perfiles.find((x) => sesion && x.id === sesion.user.id); return p ? p.negocio_id : null; }
@@ -245,6 +402,14 @@
       rpc: (n, d) => {
         window.__log.push(["rpc", n, d]);
         const ahora = new Date().toISOString();
+
+        // ---------- Nómina ----------
+        const NOMINA = ["mi_marcacion_hoy", "marcar_llegada", "marcar_salida", "personas_nomina", "nomina_alertas", "nomina_por_pagar", "liquidacion_quincena",
+          "pagar_quincena", "agregar_ajuste", "quitar_ajuste", "marcaciones_periodo", "corregir_marcacion", "agregar_marcacion", "historial_pagos"];
+        if (NOMINA.includes(n)) {
+          const r = rpcNomina(n, d || {});
+          return Promise.resolve(r.error ? { data: null, error: { message: r.error } } : { data: r.data, error: null });
+        }
         const anular = (sid, motivo) => {
           const sv = T.servicios.find((x) => x.id === sid); if (!sv) return "El servicio no existe o ya fue anulado.";
           const h = T.historial.find((x) => x.id === sid) || {};

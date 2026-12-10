@@ -1,0 +1,97 @@
+# Feature 13 · Nómina y turnos
+
+Marcación de llegada y salida, turnos por sede, calendario y pago quincenal por turnos.
+Requisitos de origen: NOM-01 a NOM-16 en *Requisitos del panel Pet Garden*.
+Base: `sql-v20-nomina.sql`. Pantalla: `nomina.js`.
+
+## Historias de usuario
+
+**Como** colaborador o administrador
+**quiero** marcar mi llegada y mi salida desde cualquier equipo
+**para** que mis turnos queden registrados sin anotarlos a mano.
+
+**Como** administradora
+**quiero** ver quién cubrió cada turno, corregir marcaciones y saber cuánto pagarle a cada persona cada quincena
+**para** pagar a tiempo, sin cuentas a mano y con registro de todo.
+
+## Reglas de negocio
+
+### Marcación (NOM-01, NOM-02, NOM-14)
+1. El botón **Marcar llegada / Marcar salida** está en la barra de arriba (todas las pantallas) y en **Mi perfil** (clic en tu nombre), para todos los roles.
+2. Una sola llegada y una sola salida por persona y día. No hay salida sin llegada.
+3. La hora es la del servidor, no la del equipo. Nadie marca por otro: la base usa siempre el usuario de la sesión.
+4. Si el navegador da permiso, se guarda la ubicación (latitud, longitud y precisión). Sin permiso, se marca igual.
+5. La llegada queda en la sede en la que se está trabajando (selector de sede de arriba).
+6. En pausa, o si el plan no incluye el módulo, el botón no aparece.
+
+### Turnos y valores (NOM-03, NOM-04, NOM-10)
+1. Los turnos se configuran por sede: nombre, horario, cómo se reconoce y valor.
+2. Pet Garden (en cada sede): Mañana 8:00 a. m. a 2:15 p. m. ($38.000), Tarde 2:15 p. m. a 9:00 p. m. ($38.000), Doble 9:00 a. m. a 9:00 p. m. ($70.000). Domingos y festivos se pagan igual.
+3. Al marcar la salida se reconoce el turno con las horas reales y las horas de corte de la empresa (11:30 a. m. y 5:30 p. m.):
+
+   | Llegada | Salida | Turno |
+   |---|---|---|
+   | antes de 11:30 a. m. | desde 5:30 p. m. | Doble |
+   | cualquiera | antes de 5:30 p. m. | Mañana |
+   | desde 11:30 a. m. | desde 5:30 p. m. | Tarde |
+
+4. Turnos de clase "Otro horario" (otras empresas) se reconocen por el horario más parecido.
+5. Llegar tarde o salir antes no cambia el turno: se calcula contra el horario del turno reconocido y solo genera un descuento sugerido.
+6. Un valor nuevo aplica desde una fecha. Lo ya pagado no cambia, y un valor usado en una quincena pagada no se puede borrar.
+
+### Correcciones (NOM-05, NOM-06)
+1. Solo el administrador corrige horas o turno, con motivo obligatorio. Queda registro de quién, cuándo, por qué, y cómo estaba antes y después.
+2. Con turno "Automático", el turno se vuelve a reconocer con las horas corregidas.
+3. Un día sin salida aparece como alerta en Hoy y en Nómina. Mientras exista, esa quincena no se puede pagar.
+4. El administrador puede agregar un día que la persona olvidó marcar por completo.
+
+### Liquidación y pago (NOM-08, NOM-09, NOM-15, NOM-16)
+1. Quincenas: del 1 al 15 se paga el 15; del 16 al fin de mes se paga el 1 del mes siguiente.
+2. Un solo pago por persona, con el detalle de turnos por sede. Es un pago por turnos: no incluye seguridad social ni prestaciones.
+3. Descuento sugerido (no se aplica solo): 10 minutos de gracia; desde el minuto 11, $500 por cada 10 minutos completos (25 min tarde = $1.000). Igual para salidas tempranas. Más de 60 minutos tarde es alerta. Todo configurable por empresa.
+4. Ajustes manuales: sumar o restar, con nota obligatoria.
+5. **Ya le pagamos** guarda medio de pago, fecha y quién pagó, y congela la liquidación. Si después se corrige un turno de esa quincena, la diferencia pasa como ajuste automático a la siguiente quincena sin pagar.
+
+### Calendario, historial y aviso (NOM-07, NOM-11, NOM-12)
+1. Calendario mensual con quién cubrió cada turno cada día, filtrable por sede y por persona.
+2. Historial de pagos filtrable por mes y por persona, con el detalle de cada pago.
+3. Desde el día anterior a cada día de pago, Hoy le muestra al administrador cuánto pagarle a cada persona. El aviso sigue hasta que se paga.
+
+### Seguridad (NOM-13, SEG-05, SEG-18)
+1. El colaborador solo marca y ve sus horas de hoy. No recibe marcaciones, turnos, valores, liquidaciones ni pagos: la base no se los entrega.
+2. Todo lo que mueve plata lo calcula la base, no el navegador.
+
+## Escenarios
+
+```gherkin
+# language: es
+Característica: Nómina y turnos
+
+  Escenario: Marcar llegada y salida
+    Dado que soy colaborador de "Sede principal"
+    Cuando toco "Marcar llegada" y confirmo
+    Entonces veo "Llegaste a las" con la hora del servidor
+    Y no puedo marcar otra llegada hoy
+
+  Escenario: Reconocer el turno al marcar la salida
+    Dado que llegué a las 8:05 a. m.
+    Cuando marco salida a las 2:20 p. m.
+    Entonces el turno queda como "Mañana"
+
+  Escenario: Pagar una quincena con descuento sugerido
+    Dado que Andrés tiene 2 turnos Mañana y 1 Doble en la quincena, y llegó 25 minutos tarde un día
+    Cuando abro Nómina
+    Entonces veo un total de $146.000 y un descuento sugerido de $1.000
+    Cuando toco "Ya le pagamos", elijo Nequi y aplico el descuento
+    Entonces la quincena de Andrés queda pagada por $145.000 y congelada
+
+  Escenario: Corregir después de pagar
+    Dado que la quincena de Andrés ya está pagada
+    Cuando corrijo un día de Mañana a Doble
+    Entonces se crea un ajuste automático de +$32.000 en la siguiente quincena
+
+  Escenario: El colaborador no ve la nómina
+    Dado que soy colaborador
+    Cuando entro a "#/nomina"
+    Entonces vuelvo a Hoy con el aviso "Esa sección es solo para el administrador."
+```

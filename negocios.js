@@ -27,7 +27,7 @@ const ultimoPagoDe = (negocioId) => PAGOS.find((p) => p.negocio_id === negocioId
 const pagosDe = (negocioId) => PAGOS.filter((p) => p.negocio_id === negocioId);
 const planDe = (n) => PLANES.find((p) => p.id === n.plan_id);
 const nombreNegocioDe = (id) => (NEG.find((n) => n.id === id) || {}).nombre || `Empresa ${id}`;
-const MODULOS_PLAN = { recordatorios: "Recordatorios", reportes: "Reportes y Excel", respaldo: "Respaldo completo", historia_clinica: "Historia clínica" };
+const MODULOS_PLAN = { recordatorios: "Recordatorios", reportes: "Reportes y Excel", respaldo: "Respaldo completo", historia_clinica: "Historia clínica", nomina: "Nómina y turnos" };
 
 // "hoy", "ayer", "hace 5 días", "nunca"
 function haceCuanto(fechaHora) {

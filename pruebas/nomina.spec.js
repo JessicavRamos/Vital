@@ -1,0 +1,269 @@
+// Nómina y turnos (NOM-01 a NOM-16) en la interfaz. La lógica de plata se prueba en la base (bd_nomina.py);
+// aquí se prueba que cada pantalla muestre, pida y envíe lo correcto.
+const { test, expect } = require("@playwright/test");
+const { preparar, ir } = require("./ayuda");
+
+test.use({ geolocation: { latitude: 4.6537, longitude: -74.0836 }, permissions: ["geolocation"] });
+const aviso = (page) => page.locator("#aviso");
+const llamadas = (page, nombre) => page.evaluate((n) => window.__log.filter((x) => x[0] === "rpc" && x[1] === n).map((x) => x[2]), nombre);
+
+test.describe("Marcar llegada y salida", () => {
+  test("NOM-01/02/14: marca llegada con sede y ubicación, luego salida", async ({ page }) => {
+    const errores = await preparar(page);
+    await ir(page, "hoy");
+    await page.getByRole("button", { name: "Marcar llegada" }).click();
+    await page.getByRole("button", { name: "Sí, marcar llegada" }).click();
+    await expect(aviso(page)).toContainText("Llegada marcada a las");
+    await expect(page.locator("#jornada")).toContainText("Llegaste a las");
+    const [llegada] = await llamadas(page, "marcar_llegada");
+    expect(llegada.p_sede_id).toBe(1);
+    expect(llegada.p_ubicacion.lat).toBeCloseTo(4.6537, 3);
+    await page.getByRole("button", { name: "Marcar salida" }).click();
+    await page.getByRole("button", { name: "Sí, marcar salida" }).click();
+    await expect(aviso(page)).toContainText("Salida marcada a las");
+    await expect(page.locator("#jornada")).toContainText(/Hoy: .+ a .+/);
+    await expect(page.locator("#jornada button")).toHaveCount(0);
+    expect(errores.filter((e) => !/net::|Failed to load/.test(e))).toEqual([]);
+  });
+
+  test("NOM-01: también se marca desde el perfil, y arriba se actualiza", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "agenda");
+    await page.locator("#perfil").click();
+    const perfil = page.locator(".perfil-jornada");
+    await expect(perfil).toContainText("Mi jornada de hoy");
+    await perfil.getByRole("button", { name: "Marcar llegada" }).click();
+    await page.getByRole("button", { name: "Sí, marcar llegada" }).click();
+    await expect(perfil).toContainText("Llegaste a las");
+    await expect(page.locator("#jornada")).toContainText("Llegaste a las");
+  });
+
+  test("si ya marcó llegada, ofrece la salida (también al recargar)", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "agenda", "yamarque");
+    await expect(page.locator("#jornada")).toContainText("Llegaste a las 8:03");
+    await expect(page.getByRole("button", { name: "Marcar salida" })).toBeVisible();
+  });
+
+  test("Volver no marca nada", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "hoy");
+    await page.getByRole("button", { name: "Marcar llegada" }).click();
+    await page.getByRole("button", { name: "Volver" }).click();
+    expect(await llamadas(page, "marcar_llegada")).toEqual([]);
+  });
+
+  test("NOM-13: el colaborador marca, pero no ve Nómina ni recibe datos de nómina", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "hoy", "empleado");
+    await expect(page.getByRole("button", { name: "Marcar llegada" })).toBeVisible();
+    await expect(page.locator('.lateral a[href="#/nomina"]')).toHaveCount(0);
+    const rpcs = await page.evaluate(() => window.__log.filter((x) => x[0] === "rpc").map((x) => x[1]));
+    expect(rpcs.filter((n) => /nomina|liquidacion|marcaciones|pago|ajuste/.test(n))).toEqual([]);
+    const lecturas = await page.evaluate(() => (window.__lecturas || []).filter((x) => /turnos|marcaciones|nomina/.test(x.t)));
+    expect(lecturas.every((x) => x.filas === 0)).toBe(true);
+  });
+
+  test("sin la nómina en la base (SQL sin correr) todo sigue funcionando y no aparece el botón", async ({ page }) => {
+    const errores = await preparar(page);
+    await ir(page, "hoy", "sinnomina");
+    await expect(page.locator("#h-citas")).toContainText("Luna");
+    await expect(page.locator("#jornada button")).toHaveCount(0);
+    expect(errores.filter((e) => !/net::|Failed to load/.test(e))).toEqual([]);
+  });
+
+  test("plan sin el módulo: ni botón ni menú", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "hoy", "sinnominaplan");
+    await expect(page.locator("#jornada button")).toHaveCount(0);
+    await expect(page.locator('.lateral a[href="#/nomina"]')).toHaveCount(0);
+  });
+
+  test("empresa en pausa: no se puede marcar", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "hoy", "pausa");
+    await expect(page.locator("#jornada button")).toHaveCount(0);
+  });
+});
+
+test.describe("Liquidación de la quincena", () => {
+  test("NOM-08/15: cada persona con sus turnos por sede, total y descuento sugerido aparte", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "nomina");
+    const andres = page.locator('.liquidacion', { hasText: "Andrés" });
+    await expect(andres).toContainText("Sede principal · Mañana × 2");
+    await expect(andres).toContainText("Sede principal · Doble × 1");
+    await expect(andres.locator(".liq-total")).toContainText("$146.000");
+    await expect(andres).toContainText("Descuento sugerido por tardanzas: $1.000");
+    await expect(page.locator("#nm-resumen")).toContainText("2 personas en esta quincena, por $184.000");
+  });
+
+  test("NOM-09: 'Ya le pagamos' con medio y descuento; queda pagada y congelada", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "nomina");
+    const andres = page.locator('.liquidacion', { hasText: "Andrés" });
+    await andres.getByRole("button", { name: "Ya le pagamos" }).click();
+    await page.selectOption("#pg-medio", "nequi");
+    await page.check("#pg-descuento");
+    await expect(page.locator("#pg-total")).toHaveText("$145.000");
+    await page.getByRole("button", { name: "Confirmar pago" }).click();
+    await expect(aviso(page)).toContainText("Pago de $145.000 guardado.");
+    await expect(andres).toContainText("Pagada");
+    await expect(andres).toContainText("Nequi");
+    await expect(andres.getByRole("button", { name: "Ya le pagamos" })).toHaveCount(0);
+    const [pago] = await llamadas(page, "pagar_quincena");
+    expect(pago).toMatchObject({ p_usuario: "u2", p_medio: "nequi", p_aplicar_descuento: true });
+  });
+
+  test("NOM-16: ajuste manual con nota obligatoria suma al total", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "nomina");
+    const jessica = page.locator('.liquidacion', { hasText: "Jessica" });
+    await jessica.getByRole("button", { name: "Ajuste" }).click();
+    await page.fill("#aj-valor", "20000");
+    await page.fill("#aj-nota", "x");
+    await page.getByRole("button", { name: "Guardar ajuste" }).click();
+    await expect(page.locator("#aj-error")).toContainText("nota");
+    await page.fill("#aj-nota", "Bono de diciembre");
+    await page.getByRole("button", { name: "Guardar ajuste" }).click();
+    await expect(aviso(page)).toContainText("Ajuste guardado.");
+    await expect(jessica).toContainText("Bono de diciembre");
+    await expect(jessica.locator(".liq-total")).toContainText("$58.000");
+    // Restar
+    await jessica.getByRole("button", { name: "Ajuste" }).click();
+    await page.selectOption("#aj-tipo", "-1");
+    await page.fill("#aj-valor", "8000");
+    await page.fill("#aj-nota", "Préstamo");
+    await page.getByRole("button", { name: "Guardar ajuste" }).click();
+    await expect(jessica.locator(".liq-total")).toContainText("$50.000");
+  });
+
+  test("NOM-06/09: con un día sin salida no deja pagar; al completarlo, sí", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "nomina", "sinsalida");
+    await expect(page.locator("#nm-alertas")).toContainText("no marcó salida");
+    const qAnterior = await page.evaluate(() => quincenaAnterior(quincenaDe(hoyISO())).inicio);
+    await page.selectOption("#nm-quincena", qAnterior);
+    const andres = page.locator('.liquidacion', { hasText: "Andrés" });
+    await expect(andres).toContainText("1 día sin salida");
+    await expect(andres.getByRole("button", { name: "Ya le pagamos" })).toBeDisabled();
+    await page.locator("#nm-alertas").getByRole("button", { name: "Completar" }).click();
+    await page.fill("#co-salida", "14:15");
+    await page.getByRole("button", { name: "Guardar corrección" }).click(); // sin motivo: el navegador no deja enviar
+    expect(await llamadas(page, "corregir_marcacion")).toEqual([]);
+    await page.fill("#co-motivo", "Olvidó marcar la salida");
+    await page.getByRole("button", { name: "Guardar corrección" }).click();
+    await expect(aviso(page)).toContainText("Corrección guardada");
+    await expect(page.locator("#nm-alertas")).not.toContainText("no marcó salida");
+  });
+});
+
+test.describe("Calendario, marcaciones, historial y turnos", () => {
+  test("NOM-07: calendario del mes con quién cubrió cada turno y filtro por persona", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "nomina");
+    await page.getByRole("tab", { name: "Calendario" }).click();
+    const mes = await page.evaluate(() => quincenaDe(hoyISO()).inicio.slice(0, 7));
+    await page.selectOption("#nm-mes", mes);
+    await expect(page.locator(".cal-turno", { hasText: "Andrés" }).first()).toBeVisible();
+    await expect(page.locator(".cal-turno", { hasText: "Doble" })).toHaveCount(1);
+    await page.selectOption("#nm-cal-persona", "u1");
+    await expect(page.locator(".cal-turno", { hasText: "Andrés" })).toHaveCount(0);
+    await expect(page.locator(".cal-turno", { hasText: "Jessica" })).toHaveCount(1);
+  });
+
+  test("NOM-05: corregir horas recalcula el turno y queda en el registro de cambios", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "nomina");
+    await page.getByRole("tab", { name: "Marcaciones" }).click();
+    const fila = page.locator("#nm-marcaciones tbody tr", { hasText: "Jessica" }).first();
+    await expect(fila).toContainText("Tarde");
+    await fila.getByRole("button", { name: /Corregir/ }).click();
+    await page.fill("#co-llegada", "09:00");
+    await page.fill("#co-salida", "21:00");
+    await page.fill("#co-motivo", "Hizo doble y marcó tarde");
+    await page.getByRole("button", { name: "Guardar corrección" }).click();
+    await expect(aviso(page)).toContainText("Corrección guardada");
+    const corregida = page.locator("#nm-marcaciones tbody tr", { hasText: "Jessica" }).first();
+    await expect(corregida).toContainText("Doble");
+    await expect(corregida).toContainText("Corregida");
+    await corregida.getByRole("button", { name: /Corregir/ }).click();
+    await expect(page.locator(".historial-cambios")).toContainText("Hizo doble y marcó tarde");
+    const [c] = await llamadas(page, "corregir_marcacion");
+    expect(c.p_llegada).toMatch(/T14:00:00\.000Z$/); // 9:00 a. m. en Bogotá
+  });
+
+  test("agregar un día olvidado", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "nomina");
+    await page.getByRole("tab", { name: "Marcaciones" }).click();
+    await page.getByRole("button", { name: "Agregar día olvidado" }).click();
+    await page.selectOption("#am-persona", "u1");
+    await page.fill("#am-llegada", "08:00");
+    await page.fill("#am-salida", "14:15");
+    await page.fill("#am-motivo", "No tenía celular");
+    await page.getByRole("button", { name: "Agregar", exact: true }).click();
+    await expect(aviso(page)).toContainText("Día agregado.");
+    const [a] = await llamadas(page, "agregar_marcacion");
+    expect(a).toMatchObject({ p_usuario: "u1", p_sede_id: 1, p_motivo: "No tenía celular" });
+  });
+
+  test("NOM-11: historial de pagos con detalle y filtros", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "nomina");
+    await page.getByRole("tab", { name: "Historial" }).click();
+    await expect(page.locator("#nm-historial")).toContainText("1 pago por $38.000");
+    await page.locator("#nm-historial summary").first().click();
+    await expect(page.locator(".hp-detalle")).toContainText("Sede principal · Mañana × 1");
+    await expect(page.locator(".hp-detalle")).toContainText("Nequi");
+    await page.selectOption("#nm-h-persona", "u1");
+    await expect(page.locator("#nm-historial")).toContainText("No hay pagos");
+  });
+
+  test("NOM-03/10: turnos con valor vigente; nuevo valor desde una fecha; reglas de la empresa", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "nomina");
+    await page.getByRole("tab", { name: "Turnos y valores" }).click();
+    const manana = page.locator(".tabla-turnos tr", { hasText: "Mañana" }).first();
+    await expect(manana).toContainText("08:00 a 14:15");
+    await expect(manana).toContainText("$38.000");
+    await expect(page.locator(".tabla-turnos tr", { hasText: "Doble" }).first()).toContainText("$70.000");
+    await manana.getByRole("button", { name: "Nuevo valor" }).click();
+    await page.fill("#vl-valor", "40000");
+    await page.evaluate(() => elegirFecha(document.querySelector("#vl-desde"), sumarDias(hoyISO(), 5)));
+    await page.getByRole("button", { name: "Guardar valor" }).click();
+    await expect(aviso(page)).toContainText("Nuevo valor de Mañana");
+    await expect(page.locator(".tabla-turnos tr", { hasText: "Mañana" }).first()).toContainText("$40.000 desde");
+    await page.fill("#rg-corte-salida", "10:00");
+    await page.getByRole("button", { name: "Guardar reglas" }).click();
+    await expect(page.locator("#rg-error")).toContainText("después del corte de llegada");
+    await page.fill("#rg-corte-salida", "17:00");
+    await page.getByRole("button", { name: "Guardar reglas" }).click();
+    await expect(aviso(page)).toContainText("Reglas guardadas");
+    expect(await page.evaluate(() => window.__T.nomina_config[0].corte_salida)).toBe("17:00");
+  });
+});
+
+test.describe("Avisos en Hoy para el administrador", () => {
+  test("NOM-12: quincena por pagar aparece en Hoy con cuánto pagarle a cada uno", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "hoy", "diadepago");
+    await expect(page.locator("#h-nomina")).toContainText(/día de pago|pendiente el pago/);
+    await expect(page.locator("#h-nomina")).toContainText("Andrés $38.000");
+    await expect(page.locator("#h-nomina")).toContainText("Jessica $38.000");
+  });
+
+  test("NOM-06: días sin salida aparecen en Hoy y llevan a Marcaciones", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "hoy", "sinsalida");
+    await expect(page.locator("#h-nomina")).toContainText("1 día sin salida");
+    await page.locator("#h-nomina").getByRole("link", { name: "Completar" }).click();
+    await expect(page.getByRole("tab", { name: "Marcaciones" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("el colaborador no ve avisos de nómina en Hoy", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "hoy", "empleado&sinsalida&diadepago");
+    await expect(page.locator("#h-nomina")).toBeEmpty();
+  });
+});

@@ -35,6 +35,8 @@ const ICONOS = {
   mas: '<path d="M12 5v14M5 12h14"/>',
   no: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   pausa: '<path d="M9 5.5v13M15 5.5v13"/>',
+  nomina: '<rect x="2.5" y="6" width="19" height="13" rx="3"/><path d="M2.5 10.5h19"/><circle cx="16.5" cy="14.8" r="1.4"/><path d="M6 3.5h10"/>',
+  reloj: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   campana: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15L6 16.5z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
   editar: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
   whatsapp: '<path d="M4 20l1.3-3.9A8 8 0 1 1 12 20a8 8 0 0 1-4-1.1L4 20z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8c-.9-.4-1.6-1.1-2-2l.8-1-1-2L9 9.5z"/>',
@@ -910,7 +912,7 @@ function cerrarDialogo(id = "dialogo") {
 /* ---------- Estado, logo, usuario, menú y pantallas ---------- */
 const estado = { rol: null, sinRoles: false, sesion: null, usuarioId: null, busqueda: "", agendarPrefill: null,
   logoUrl: null, recuperacion: RECUPERACION, invitado: INVITADO, enPausa: false, negocio: null, esDalu: false,
-  plan: null, sedes: [], sedesMias: [], sede: null, conSedes: false };
+  plan: null, sedes: [], sedesMias: [], sede: null, conSedes: false, vistaNomina: null };
 
 /* ---------- Sedes y plan ---------- */
 // La agenda es de cada sede. Clientes, mascotas e historial son de toda la empresa.
@@ -949,6 +951,7 @@ function cambiarSede(id) {
   try { localStorage.setItem(claveSede(), String(estado.sede.id)); } catch (error) { /* sin almacenamiento */ }
   aviso(`Estás en ${estado.sede.nombre}.`);
   montarPantalla(claveActual());
+  if (typeof pintarJornada === "function") pintarJornada();
 }
 // Vuelve a dibujar el selector de sede de arriba (al agregar, renombrar o pausar una sede) (B06).
 function refrescarSelectorSede() {
@@ -1057,10 +1060,13 @@ function nombreUsuario() {
 }
 
 function pedirNombre() {
+  const conJornada = typeof jornadaDisponible === "function" && jornadaDisponible();
   abrirDialogo(`<form id="form-nombre">
-    <h2>¿Cómo te llamas?</h2>
-    <p class="suave">Este nombre aparece en la parte de abajo del menú.</p>
-    <label for="n-nombre">Nombre</label>
+    <h2>Mi perfil</h2>
+    ${conJornada ? `<section class="perfil-jornada" aria-label="Mi jornada de hoy">
+      <h3>Mi jornada de hoy</h3><div class="jornada-marcar" data-jornada></div></section>` : ""}
+    <label for="n-nombre">Tu nombre</label>
+    <p class="suave pequeno">Aparece en la parte de abajo del menú.</p>
     <input id="n-nombre" value="${esc(nombreUsuario())}" maxlength="60" required>
     <p id="n-error" class="error" role="alert"></p>
     <div class="acciones">
@@ -1068,6 +1074,7 @@ function pedirNombre() {
       <button type="submit" class="btn">Guardar</button>
     </div></form>`);
   $("#n-volver").addEventListener("click", () => cerrarDialogo());
+  if (conJornada) pintarJornada();
   $("#form-nombre").addEventListener("submit", async (evento) => {
     evento.preventDefault();
     try {
@@ -1092,6 +1099,7 @@ const MENU = [
   { clave: "catalogos", titulo: "Catálogos", publica: false },
   { clave: "sedes", titulo: "Sedes", publica: false, soloAdmin: true },
   { clave: "usuarios", titulo: "Usuarios", publica: false, soloAdmin: true },
+  { clave: "nomina", titulo: "Nómina", publica: false, soloAdmin: true, modulo: "nomina" },
   { clave: "suscripcion", titulo: "Suscripción", publica: false, soloAdmin: true },
   { clave: "negocios", titulo: "Negocios · DALU", publica: false, soloDalu: true },
 ];
@@ -1416,7 +1424,7 @@ function htmlPanel(clave) {
       </div>
       <nav aria-label="Secciones" id="menu-secciones">${enlaces}</nav>
       <div class="pie">
-        <button id="perfil" class="usuario" title="Cambiar mi nombre">${icono("usuarios", { tam: 18 })}<span class="usuario-nombre">${nombre ? esc(nombre) : "Escribe tu nombre"}</span>
+        <button id="perfil" class="usuario" title="Mi perfil: mi nombre y mi jornada">${icono("usuarios", { tam: 18 })}<span class="usuario-nombre">${nombre ? esc(nombre) : "Escribe tu nombre"}</span>
           <span class="rol-usuario">${esc(esAdmin() ? "Administrador" : "Colaborador")}</span></button>
         <button id="salir" class="btn alt">Cerrar sesión</button>
         <p class="firma-producto">${esc(NOMBRE_PRODUCTO)}</p>
@@ -1426,6 +1434,7 @@ function htmlPanel(clave) {
       <div class="barra">
         <input id="buscador" type="search" placeholder="Buscar mascota, dueño o teléfono… (Enter)" aria-label="Búsqueda general">
         ${htmlSelectorSede()}
+        <div id="jornada" class="jornada-marcar" data-jornada aria-live="polite"></div>
         <span class="suave">${esc(fechaLarga())}</span>
       </div>
       ${htmlAvisoPausa()}
@@ -1514,6 +1523,7 @@ function montarPanel() {
     if (claveActual() === "clientes") montarPantalla("clientes");
     else location.hash = "#/clientes";
   });
+  if (typeof pintarJornada === "function") pintarJornada();
 }
 
 function pintar() {

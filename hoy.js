@@ -282,6 +282,7 @@ PANTALLAS.hoy = {
       <div id="h-cifras" class="hoy-cifras"></div>
     </header>
     <div id="h-renovacion"></div>
+    <div id="h-nomina"></div>
     <div class="hoja-hoy${moduloActivo("recordatorios") ? "" : " sin-lado"}">
       <section class="jornada" aria-labelledby="h-titulo-citas">
         <h2 id="h-titulo-citas" class="oculto-visual">Citas de hoy</h2>
@@ -295,7 +296,7 @@ PANTALLAS.hoy = {
         <div id="h-buscar-mas"></div>
         <div id="h-descartados" class="descartados"></div></section>` : ""}
     </div>`,
-  despues: () => { avisoRenovacion(); return cargarHoy(); },
+  despues: () => { avisoRenovacion(); if (typeof avisosNominaHoy === "function") avisosNominaHoy(); return cargarHoy(); },
 };
 
 // Recordatorio suave para el administrador: 3 días antes de renovar el plan, o si quedó pendiente.

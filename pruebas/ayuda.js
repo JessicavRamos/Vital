@@ -9,9 +9,9 @@ const CONFIG_PRUEBAS = fs.readFileSync(path.join(__dirname, "..", "config.js"), 
   .replace("PEGA_AQUI_LA_URL_DE_PRUEBAS", "https://pruebas-automaticas.supabase.co")
   .replace("PEGA_AQUI_LA_CLAVE_DE_PRUEBAS", "clave-de-mentira");
 
-const PANTALLAS_ADMIN = ["hoy", "agendar", "agenda", "clientes", "reportes", "catalogos", "sedes", "usuarios", "suscripcion"];
+const PANTALLAS_ADMIN = ["hoy", "agendar", "agenda", "clientes", "reportes", "catalogos", "sedes", "usuarios", "nomina", "suscripcion"];
 const PANTALLAS_COLAB = ["hoy", "agendar", "agenda", "clientes", "catalogos"];
-const SOLO_ADMIN = ["reportes", "sedes", "usuarios", "suscripcion"];
+const SOLO_ADMIN = ["reportes", "sedes", "usuarios", "nomina", "suscripcion"];
 
 // Prepara la página: Supabase y Excel falsos, sin internet, y junta los errores que aparezcan.
 async function preparar(page) {

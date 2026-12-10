@@ -159,7 +159,7 @@ function pintarFichaCliente() {
       <span class="ficha-especie">${iconoEspecie(m.especie, 30) || icono("clientes", { tam: 28 })}</span>
       <div>
         <h2>${esc(m.mascota)}</h2>
-        <p class="ficha-sub">${m.raza ? `${esc(m.raza)}, ` : ""}de ${esc(cliente.nombre)}. ${esc([cliente.telefono, cliente.telefono2].filter(Boolean).join(" o "))}.</p>
+        <p class="ficha-sub">${m.raza ? `${esc(m.raza)}, ` : ""}${m.fecha_nacimiento ? `${esc(textoEdad(m.fecha_nacimiento))}${esBebe(m.fecha_nacimiento) ? ' <span class="etiqueta-bebe">Bebé</span>' : ""}, ` : ""}de ${esc(cliente.nombre)}. ${esc([cliente.telefono, cliente.telefono2].filter(Boolean).join(" o "))}.</p>
       </div>
       <span class="estado-cliente ${cliente.activo ? "activo" : "inactivo"}">${cliente.activo ? "Cliente activo" : "Cliente inactivo"}</span>
     </header>
@@ -172,6 +172,8 @@ function pintarFichaCliente() {
           <option value="gato"${m.especie === "gato" ? " selected" : ""}>Gato</option></select></div>
         <div><label for="f-raza">Raza</label><select id="f-raza">${opcionesRaza(m.especie, m.raza_id)}</select></div>
         <div><label for="f-corte">Descripción del corte</label><input id="f-corte" value="${esc(m.descripcion_corte ?? "")}" placeholder="Cómo le gusta al cliente"></div>
+        ${bebeDisponible() ? `<div><label for="f-nacimiento">Fecha de nacimiento${m.fecha_nacimiento ? ` <span class="suave">(${esc(textoEdad(m.fecha_nacimiento))}${esBebe(m.fecha_nacimiento) ? ", bebé" : ""})</span>` : ""}</label>
+          <input id="f-nacimiento" type="date" max="${hoyISO()}" value="${esc(m.fecha_nacimiento ?? "")}" data-vacio="Sin fecha"></div>` : ""}
       </div>
       <h3>Dueño</h3>
       <div class="dos">
@@ -207,6 +209,8 @@ async function guardarFicha(evento) {
   error.textContent = "";
   const telefono = limpiarTelefono($("#f-tel").value);
   if (!telefono) { error.textContent = "El teléfono es obligatorio."; return; }
+  const nacimiento = $("#f-nacimiento") ? $("#f-nacimiento").value : null;
+  if (nacimiento && nacimiento > hoyISO()) { error.textContent = "La fecha de nacimiento no puede ser futura."; return; }
   try {
     await q(db.from("clientes").update({
       nombre: $("#f-dueno").value.trim(),
@@ -219,6 +223,8 @@ async function guardarFicha(evento) {
       especie: $("#f-especie").value,
       raza_id: $("#f-raza").value ? Number($("#f-raza").value) : null,
       descripcion_corte: $("#f-corte").value.trim() || null,
+      // Solo se envía si cambió (así no falla si la base aún no tiene v22)
+      ...(nacimiento !== null && nacimiento !== (m.fecha_nacimiento ?? "") ? { fecha_nacimiento: nacimiento || null } : {}),
     }).eq("id", m.mascota_id));
         aviso("Cambios guardados.");
     if (enDialogo()) { cerrarDialogo("dialogo-ficha"); return; } // se cierra la ventana

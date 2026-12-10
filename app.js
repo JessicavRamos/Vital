@@ -128,9 +128,27 @@ function opcionesHora(seleccionada = "10:00") {
 // El precio sugerido depende de estos tres nombres de servicio. No los renombres.
 const COLUMNA_PRECIO = { "Baño": "precio_bano", "Corte": "precio_corte", "Corte y baño": "precio_corte_bano", "Uñas": "precio_unas" };
 const SERVICIOS_CON_BANO = ["Baño", "Corte y baño"]; // los únicos que pueden ser medicados
-function precioRaza(raza, servicio) {
+// Bebé: si la mascota es bebé y el servicio es Baño, se usa el precio "Bebé" de la raza (si no tiene, el normal).
+function precioRaza(raza, servicio, bebe = false) {
+  if (bebe && servicio === "Baño" && raza && raza.precio_bano_bebe != null) return raza.precio_bano_bebe;
   const columna = COLUMNA_PRECIO[servicio];
   return raza && columna ? (raza[columna] ?? null) : null;
+}
+
+/* ---------- Edad y bebé (v22): es bebé hasta los meses que define la empresa (6 por defecto) ---------- */
+const bebeDisponible = () => !!estado.negocio && "meses_bebe" in estado.negocio; // la base ya tiene v22
+const mesesBebe = () => Number((estado.negocio && estado.negocio.meses_bebe) || 6);
+function mesesEntre(desdeISO, hastaISO) {
+  const [a1, m1, d1] = desdeISO.split("-").map(Number), [a2, m2, d2] = hastaISO.split("-").map(Number);
+  return (a2 - a1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
+}
+const esBebe = (nacimiento, fechaISO = hoyISO()) => !!nacimiento && fechaISO >= nacimiento && mesesEntre(nacimiento, fechaISO) < mesesBebe();
+function textoEdad(nacimiento, fechaISO = hoyISO()) {
+  if (!nacimiento || fechaISO < nacimiento) return "";
+  const meses = mesesEntre(nacimiento, fechaISO);
+  if (meses < 1) { const dias = diasEntre(nacimiento, fechaISO); return `${dias} ${dias === 1 ? "día" : "días"}`; }
+  if (meses < 24) return `${meses} ${meses === 1 ? "mes" : "meses"}`;
+  return `${Math.floor(meses / 12)} años`;
 }
 
 // Casilla "baño medicado" con su recargo (+$8.000 / +$16.000 según el tamaño).
@@ -1142,6 +1160,13 @@ async function cargarRol() {
       estado.plan = negocio && negocio.planes ? negocio.planes : null;
       estado.negocio = negocio ? { id: negocio.id, nombre: negocio.nombre, slug: negocio.slug, estado: negocio.estado || "activo" } : null;
       estado.enPausa = !!negocio && negocio.estado === "pausa";
+      // Hasta qué edad es bebé (v22). Si la base aún no lo tiene, no se muestra nada de bebé.
+      if (estado.negocio) {
+        try {
+          const r = await db.from("negocios").select("meses_bebe").eq("id", estado.negocio.id).maybeSingle();
+          if (!r.error && r.data && r.data.meses_bebe != null) estado.negocio.meses_bebe = r.data.meses_bebe;
+        } catch (e) { /* base sin v22 */ }
+      }
       recordarNegocio(estado.negocio);
     }
     if (error) throw error;

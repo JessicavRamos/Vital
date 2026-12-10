@@ -13,6 +13,10 @@ const necesitaBano = () => {
 };
 const recargoActual = () => (necesitaBano() && $("#a-medicado").checked ? (Number($("#a-recargo").value) || 0) : 0);
 
+// Fecha de nacimiento escrita en el formulario y si la mascota será bebé el día de la cita
+const nacimientoCita = () => ($("#a-nacimiento") ? $("#a-nacimiento").value : (A.sel && A.sel.fecha_nacimiento) || "");
+const esBebeCita = () => bebeDisponible() && esBebe(nacimientoCita(), ($("#a-dia") && $("#a-dia").value) || hoyISO());
+
 function reiniciarPrecio() {
   A.precioEditado = false;
   A.recargoEditado = false;
@@ -79,7 +83,8 @@ function pintarFicha() {
     h += `<div class="ficha-ag-cabeza">${iconoEspecie(m.especie, 30)}<div>
         <h2 class="ficha-ag-nombre">${esc(m.mascota)}</h2>
         <p class="ficha-ag-estado">${m.visitas > 0 ? `${icono("check", { tam: 16 })} Ya vino antes` : "Primera vez"}</p></div></div>`;
-    h += `<p class="ficha-ag-frase">${esc(m.raza ?? "Sin raza")}, ${esc(visitas)}.${m.activo ? "" : " El cliente estaba inactivo y se reactivará al agendar."}</p>
+    const edadHoy = textoEdad(m.fecha_nacimiento);
+    h += `<p class="ficha-ag-frase">${esc(m.raza ?? "Sin raza")}${edadHoy ? `, ${esc(edadHoy)}${esBebe(m.fecha_nacimiento) ? ' <span class="etiqueta-bebe">Bebé</span>' : ""}` : ""}, ${esc(visitas)}.${m.activo ? "" : " El cliente estaba inactivo y se reactivará al agendar."}</p>
       <p class="ficha-ag-frase">De ${esc(m.cliente)}, ${esc(telefonos)}.</p>`;
     if (m.descripcion_corte || A.guia) {
       h += `<p class="ficha-ag-frase">${m.descripcion_corte ? `Corte: ${esc(m.descripcion_corte)}.` : ""}${
@@ -95,10 +100,12 @@ function pintarFicha() {
   const p = A.precio;
   if (p && p.valor !== null && p.valor !== undefined) {
     const recargo = recargoActual();
-    h += `<div class="bloque-precio"><div class="suave">${p.origen === "mascota"
-      ? "Precio habitual de esta mascota" : "Precio sugerido por su raza"}</div>
+    const edad = textoEdad(nacimientoCita(), $("#a-dia") ? $("#a-dia").value || hoyISO() : hoyISO());
+    h += `<div class="bloque-precio"><div class="suave">${p.origen === "bebe" ? `Precio de baño bebé (tiene ${esc(edad)})`
+      : p.origen === "mascota" ? "Precio habitual de esta mascota" : "Precio sugerido por su raza"}</div>
       <div class="precio">${dinero(p.valor)}</div>`;
     if (recargo) h += `<div class="suave">Con baño medicado (${dinero(recargo)} más) queda en <strong>${dinero(p.valor + recargo)}</strong>.</div>`;
+    if (p.bebe && p.origen !== "bebe") h += `<div class="suave">Es bebé (${esc(edad)}), pero su raza no tiene precio Bebé en Catálogos: se sugiere el normal.</div>`;
     if (p.origen === "mascota" && p.deRaza !== null && p.deRaza !== p.valor)
       h += `<div class="suave">La raza cuesta ${dinero(p.deRaza)}, pero a esta mascota le cobras ${dinero(p.valor)}.</div>`;
     h += `<div class="suave">Puedes cambiarlo antes de agendar.</div></div>`;
@@ -172,7 +179,10 @@ async function actualizarPrecio() {
   const tipoId = Number($("#a-servicio").value);
   const tipo = A.tipos.find((t) => t.id === tipoId);
   const razaElegida = A.razas.find((r) => r.id === Number($("#a-raza").value));
+  const bebe = esBebeCita();
   const deRaza = precioRaza(razaElegida, tipo && tipo.nombre);
+  // Bebé + Baño + la raza tiene precio Bebé: ese manda (el habitual de la mascota es de adulto)
+  const deBebe = bebe && tipo && tipo.nombre === "Baño" && razaElegida && razaElegida.precio_bano_bebe != null ? Number(razaElegida.precio_bano_bebe) : null;
   let valor = null, origen = null;
   let recargoRaza = null; // el recargo se propone solo si la mascota ya tuvo baño medicado
 
@@ -190,7 +200,8 @@ async function actualizarPrecio() {
   }
   if (token !== tokenPrecio || !$("#a-precio")) return; // llegó una respuesta vieja
   if (valor === null && deRaza !== null) { valor = deRaza; origen = "raza"; }
-  A.precio = { valor, origen, deRaza };
+  if (deBebe !== null) { valor = deBebe; origen = "bebe"; }
+  A.precio = { valor, origen, deRaza, bebe: bebe && tipo && tipo.nombre === "Baño" };
   A.recargoRaza = recargoRaza;
 
   if (necesitaBano() && $("#a-medicado").checked && !A.recargoEditado) $("#a-recargo").value = recargoRaza ?? "";
@@ -216,6 +227,7 @@ async function elegir(m) {
   $("#a-dueno").value = m.cliente;
   $("#a-especie").value = m.especie;
   llenarRazas(m.raza_id);
+  if ($("#a-nacimiento")) fijarFecha($("#a-nacimiento"), m.fecha_nacimiento || "");
   $("#a-sugerencias").innerHTML = "";
   try {
     const [, guia] = await Promise.all([
@@ -232,6 +244,7 @@ function quitarSeleccion() {
   A.sel = null;
   A.historial = [];
   A.guia = null;
+  if ($("#a-nacimiento")) fijarFecha($("#a-nacimiento"), "");
   reiniciarPrecio();
   actualizarPrecio();
 }
@@ -285,6 +298,7 @@ async function enviarAgendar(evento) {
     p_recargo: medicado && $("#a-recargo").value !== "" ? Number($("#a-recargo").value) : null,
   };
   if (estado.conSedes && estado.sede) datos.p_sede_id = estado.sede.id;
+  if (nacimientoCita() > hoyISO()) { error.textContent = "La fecha de nacimiento no puede ser futura."; return; }
   if (!datos.p_cliente_nombre || !datos.p_telefono || !datos.p_mascota_nombre || !datos.p_fecha_hora) {
     error.textContent = "Faltan datos obligatorios (los marcados con *).";
     return;
@@ -295,6 +309,14 @@ async function enviarAgendar(evento) {
     const filas = await q(db.rpc("registrar_cita", datos));
     const r = filas[0];
     let razaFallo = false;
+    // Fecha de nacimiento: se guarda si es nueva o si cambió
+    const nacimiento = nacimientoCita();
+    if ($("#a-nacimiento") && nacimiento !== ((A.sel && A.sel.fecha_nacimiento) || "") && r.o_mascota_id) {
+      try {
+        const guardadas = await q(db.from("mascotas").update({ fecha_nacimiento: nacimiento || null }).eq("id", r.o_mascota_id).select("id"));
+        razaFallo = razaFallo || !guardadas.length;
+      } catch (e) { razaFallo = true; }
+    }
     if (A.sel && !A.sel.raza_id && datos.p_raza_id) {
       try {
         const guardadas = await q(db.from("mascotas").update({ raza_id: datos.p_raza_id }).eq("id", A.sel.mascota_id).select("id"));
@@ -302,7 +324,7 @@ async function enviarAgendar(evento) {
       } catch (e) { razaFallo = true; }
     }
     const nuevos = [r.o_cliente_nuevo ? "cliente nuevo" : null, r.o_mascota_nueva ? "mascota nueva" : null].filter(Boolean);
-    if (razaFallo) aviso("La cita quedó agendada, pero no se pudo guardar la raza de la mascota.", true);
+    if (razaFallo) aviso("La cita quedó agendada, pero no se pudo guardar la raza o la fecha de nacimiento de la mascota.", true);
     else aviso("Cita agendada" + (nuevos.length ? " · se guardó: " + nuevos.join(" y ") : ""));
     montarPantalla("agendar");
   } catch (fallo) {
@@ -328,6 +350,8 @@ PANTALLAS.agendar = {
           <div><label for="a-especie">Especie *</label>
             <select id="a-especie"><option value="perro">Perro</option><option value="gato">Gato</option></select></div>
           <div><label for="a-raza">Raza</label><select id="a-raza"></select></div>
+          ${bebeDisponible() ? `<div><label for="a-nacimiento">Fecha de nacimiento (opcional)</label>
+            <input id="a-nacimiento" type="date" max="${hoyISO()}" data-vacio="Sin fecha"></div>` : ""}
           <div><label for="a-servicio">Servicio *</label><select id="a-servicio"></select></div>
           <div><label for="a-precio">Precio acordado</label><input id="a-precio" type="number" min="0" step="any"></div>
         </div>
@@ -404,7 +428,8 @@ PANTALLAS.agendar = {
       fijarFecha($("#a-dia"), sumarDias(hoyISO(), Number(b.dataset.dia)));
       pintarDia();
     }));
-    $("#a-dia").addEventListener("change", pintarDia);
+    $("#a-dia").addEventListener("change", () => { pintarDia(); if (bebeDisponible()) actualizarPrecio(); });
+    if ($("#a-nacimiento")) $("#a-nacimiento").addEventListener("change", () => { reiniciarPrecio(); actualizarPrecio(); });
 
     $("#form-agendar").addEventListener("submit", enviarAgendar);
 

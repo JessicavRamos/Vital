@@ -78,7 +78,12 @@ const numeroONulo = (id) => ($(id).value === "" ? null : Number($(id).value));
 
 /* ---------- Razas y precios ---------- */
 // La lista de razas es de toda la empresa; los PRECIOS son de cada sede (tabla precios_sede).
-const CAMPOS_PRECIO = ["precio_bano", "precio_corte", "precio_corte_bano", "precio_unas"];
+// Columnas de precio en el orden en que se ven. "Bebé" = baño de cachorro (aparece cuando la base ya tiene v22).
+const camposPrecio = () => (bebeDisponible()
+  ? ["precio_bano", "precio_bano_bebe", "precio_corte", "precio_corte_bano", "precio_unas"]
+  : ["precio_bano", "precio_corte", "precio_corte_bano", "precio_unas"]);
+const NOMBRE_PRECIO = { precio_bano: "Baño", precio_bano_bebe: "Bebé", precio_corte: "Corte", precio_corte_bano: "Corte y baño", precio_unas: "Uñas" };
+const encabezadosPrecio = (clase = "") => camposPrecio().map((c) => `<th${clase}${c === "precio_bano_bebe" ? ` title="Baño de cachorro: hasta los ${mesesBebe()} meses"` : ""}>${NOMBRE_PRECIO[c]}</th>`).join("");
 let sedePrecios = null; // sede cuyos precios se están viendo en Catálogos (al abrir la pantalla: la sede de arriba)
 
 // Guarda un precio de una raza en una sede (crea la fila si no existía).
@@ -117,27 +122,45 @@ async function pestanaRazas(caja) {
   // Colaborador: solo puede ver la lista de precios (no agregar, cambiar ni quitar razas).
   if (!esAdmin()) {
     caja.innerHTML = `<p class="aviso-fijo">Solo el administrador puede cambiar los precios y las razas.</p>${selector}
-      <div class="tabla-scroll"><table><thead><tr><th>Raza</th><th>Especie</th><th class="num">Baño</th><th class="num">Corte</th><th class="num">Corte y baño</th><th class="num">Uñas</th></tr></thead>
+      <div class="tabla-scroll"><table><thead><tr><th>Raza</th><th>Especie</th>${encabezadosPrecio(' class="num"')}</tr></thead>
       <tbody>${razas.map((r) => `<tr><td>${esc(r.nombre)}</td><td>${esc(r.especie)}</td>
-        ${CAMPOS_PRECIO.map((c) => `<td class="num">${dinero(r[c])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+        ${camposPrecio().map((c) => `<td class="num">${dinero(r[c])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      ${bebeDisponible() ? `<p class="suave">Bebé: precio del baño hasta los ${mesesBebe()} meses de edad.</p>` : ""}`;
     conectarSelector();
     return;
   }
   caja.innerHTML = `
     <p class="suave">Escribe aquí tus precios. Al cambiar una celda se guarda sola.${porSede && estado.sedes.length > 1
       ? " <strong>Cada sede tiene sus propios precios</strong>; el nombre de la raza es el mismo para todas." : ""}
-    El recargo del baño medicado se elige al agendar o al terminar la cita.</p>
+    El recargo del baño medicado se elige al agendar o al terminar la cita.${bebeDisponible()
+      ? ` <strong>Bebé</strong> es el precio del baño mientras la mascota es cachorro; si lo dejas vacío, se usa el de Baño.` : ""}</p>
+    ${bebeDisponible() ? `<div class="meses-bebe"><label for="cat-meses-bebe">Una mascota es bebé hasta los</label>
+      <input id="cat-meses-bebe" type="number" min="1" max="24" step="1" value="${mesesBebe()}" inputmode="numeric"> <span>meses (según su fecha de nacimiento)</span></div>` : ""}
     <div class="razas-barra">${selector}
       <button type="button" class="btn" id="abrir-nueva-raza">${icono("mas", { tam: 16 })} Agregar raza</button></div>
-    <div class="tabla-scroll"><table class="tabla-razas"><thead><tr><th>Raza</th><th>Especie</th><th>Baño</th><th>Corte</th><th>Corte y baño</th><th>Uñas</th><th><span class="oculto-visual">Quitar</span></th></tr></thead>
+    <div class="tabla-scroll"><table class="tabla-razas"><thead><tr><th>Raza</th><th>Especie</th>${encabezadosPrecio()}<th><span class="oculto-visual">Quitar</span></th></tr></thead>
     <tbody id="tabla-razas">${razas.map((r) => `<tr data-id="${r.id}">
       <td class="raza-nombre"><input data-campo="nombre" value="${esc(r.nombre)}" aria-label="Nombre de la raza"></td>
       <td class="raza-especie">${iconoEspecie(r.especie, 18)} ${esc(r.especie === "gato" ? "Gato" : r.especie === "perro" ? "Perro" : r.especie)}</td>
-      ${CAMPOS_PRECIO.map((c) =>
-        `<td data-etiqueta="${{ precio_bano: "Baño", precio_corte: "Corte", precio_corte_bano: "Corte y baño", precio_unas: "Uñas" }[c] || c}"><input data-campo="${c}" data-precio type="number" min="0" step="any" value="${esc(r[c])}" aria-label="${c}"></td>`).join("")}
+      ${camposPrecio().map((c) =>
+        `<td data-etiqueta="${NOMBRE_PRECIO[c] || c}"><input data-campo="${c}" data-precio type="number" min="0" step="any" value="${esc(r[c])}" aria-label="${esc(NOMBRE_PRECIO[c] || c)} de ${esc(r.nombre)}"></td>`).join("")}
       <td class="raza-quitar"><button class="btn alt chico" data-quitar="${r.id}">Quitar</button></td></tr>`).join("")}</tbody></table></div>`;
 
   conectarSelector();
+  const mesesBebeCampo = $("#cat-meses-bebe");
+  if (mesesBebeCampo) mesesBebeCampo.addEventListener("change", async () => {
+    const meses = Math.round(Number(mesesBebeCampo.value));
+    if (!(meses >= 1 && meses <= 24)) { aviso("Escribe un número de meses entre 1 y 24.", true); mesesBebeCampo.value = mesesBebe(); return; }
+    try {
+      const filas = await q(db.from("negocios").update({ meses_bebe: meses }).eq("id", estado.negocio.id).select("id"));
+      if (!filas.length) throw new Error("permission denied");
+      estado.negocio.meses_bebe = meses;
+      aviso(`Listo: una mascota es bebé hasta los ${meses} meses.`);
+    } catch (error) {
+      aviso(mensajeError(error), true);
+      mesesBebeCampo.value = mesesBebe();
+    }
+  });
   // El nombre se guarda en la raza (toda la empresa); los precios, en la sede elegida.
   $("#tabla-razas").addEventListener("change", (evento) => {
     const entrada = evento.target;
@@ -156,6 +179,7 @@ async function pestanaRazas(caja) {
         <div><label for="r-nombre">Raza</label><input id="r-nombre" required></div>
         <div><label for="r-especie">Especie</label><select id="r-especie"><option value="perro">Perro</option><option value="gato">Gato</option></select></div>
         <div><label for="r-bano">Baño</label><input id="r-bano" type="number" min="0" step="any" inputmode="numeric"></div>
+        ${bebeDisponible() ? `<div><label for="r-bebe">Bebé (baño de cachorro)</label><input id="r-bebe" type="number" min="0" step="any" inputmode="numeric"></div>` : ""}
         <div><label for="r-corte">Corte</label><input id="r-corte" type="number" min="0" step="any" inputmode="numeric"></div>
         <div><label for="r-cb">Corte y baño</label><input id="r-cb" type="number" min="0" step="any" inputmode="numeric"></div>
         <div><label for="r-unas">Uñas</label><input id="r-unas" type="number" min="0" step="any" inputmode="numeric"></div>
@@ -178,6 +202,7 @@ async function pestanaRazas(caja) {
       precio_corte_bano: numeroONulo("#r-cb"),
       precio_unas: numeroONulo("#r-unas"),
     };
+    if ($("#r-bebe")) precios.precio_bano_bebe = numeroONulo("#r-bebe");
     const datos = { nombre: $("#r-nombre").value.trim(), especie: $("#r-especie").value };
     const caja = $(".error", evento.target);
     caja.textContent = "";

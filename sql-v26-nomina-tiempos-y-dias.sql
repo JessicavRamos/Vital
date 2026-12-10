@@ -3,7 +3,7 @@
 -- Menos de una hora: minutos exactos ("55 minutos").
 -- Desde una hora: al cuarto de hora más cercano ("1 hora", "1 hora y 15", "1 hora y media", "2 horas").
 -- Ej.: "Llegó 86 minutos tarde." ahora dice "Llegó 1 hora y media tarde."
--- Además, la liquidación de cada persona trae la lista de sus días (fecha, turno y valor de cada día).
+-- Además, la liquidación de cada persona trae la lista de sus días (fecha, turno, entrada, salida y valor de cada día).
 -- Requiere v24. Se puede ejecutar más de una vez. Primero en vital-pruebas; después en producción.
 -- =====================================================================
 begin;
@@ -80,7 +80,8 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('fecha', m.fecha, 'sede', s.nombre, 'turno', t.nombre,
            'valor', case when m.salida is not null and not m.incompleta and t.id is not null then public.valor_turno(t.id, m.fecha) end,
            'estado', case when m.salida is null then 'sin_salida' when m.incompleta then 'incompleto' else 'ok' end,
-           'tarde', m.minutos_tarde, 'temprano', m.minutos_temprano) order by m.fecha), '[]')
+           'tarde', m.minutos_tarde, 'temprano', m.minutos_temprano,
+           'clase', t.clase, 'llegada', m.llegada, 'salida', m.salida) order by m.fecha), '[]')
     into v_dias
   from public.marcaciones m join public.sedes s on s.id = m.sede_id left join public.turnos t on t.id = m.turno_id
   where m.usuario_id = p_usuario and m.negocio_id = p_neg and m.fecha between q.inicio and q.fin;

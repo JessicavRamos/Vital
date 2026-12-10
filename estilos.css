@@ -1087,3 +1087,16 @@ th,table.interactiva td::before,.cal-semana span,.sus-etiqueta,.firma-producto{t
 .liq-dias summary{cursor:pointer;font-weight:700;font-size:.92rem;padding:4px 0}
 .liq-con-descuento{margin:-4px 0 8px;text-align:right;font-size:.82rem;color:var(--suave)}
 .liq-con-descuento strong{color:var(--tinta)}
+/* Nómina: días por persona (v26) */
+.dias-lista{list-style:none;margin:4px 0 0;padding:0}
+.dia-fila{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--linea)}
+.dia-fila.dia-revisar{background:rgba(179,65,46,.06);padding-left:6px;padding-right:6px;border-radius:8px}
+.dia-izq{min-width:0}
+.dia-titulo{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.dia-fecha{font-weight:800}
+.dia-horas{font-size:.85rem;color:var(--suave);margin-top:2px}
+.dia-valor{font-weight:800;white-space:nowrap}
+.turno-pill{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:800;font-size:.82rem;white-space:nowrap;background:var(--realce);color:var(--tinta)}
+.turno-pill.manana{background:#FFF1C2;color:#5C4500}
+.turno-pill.tarde{background:#DCEBFF;color:#123E73}
+.turno-pill.doble{background:#E6DDFB;color:#3B2373}

@@ -100,8 +100,8 @@ test.describe("Liquidación de la quincena", () => {
     await expect(andres).toContainText("Sede principal · Mañana × 2");
     await expect(andres).toContainText("Sede principal · Doble × 1");
     await expect(andres.locator(".liq-total")).toContainText("$146.000");
-    await expect(andres).toContainText("Descuento sugerido por tardanzas: $1.000");
-    await expect(andres.locator(".liq-con-descuento")).toHaveText("Descontando las tardanzas ($1.000): $145.000");
+    await expect(andres).toContainText("Descuento sugerido (llegadas tarde y salidas antes): $1.000");
+    await expect(andres.locator(".liq-con-descuento")).toHaveText("Descontando llegadas tarde y salidas antes ($1.000): $145.000");
     await expect(page.locator('.liquidacion', { hasText: "Jessica" }).locator(".liq-con-descuento")).toHaveCount(0);
     await expect(page.locator("#nm-resumen")).toContainText("2 personas en esta quincena, por $184.000");
   });
@@ -111,14 +111,17 @@ test.describe("Liquidación de la quincena", () => {
     await ir(page, "nomina");
     const dias = page.locator('.liquidacion', { hasText: "Andrés" }).locator(".liq-dias");
     await expect(dias.locator("summary")).toHaveText("Días trabajados (3)");
-    const lineas = dias.locator("li");
-    await expect(lineas).toHaveCount(3);
-    const [d1, d2] = await page.evaluate(() => { const q = quincenaDe(hoyISO()); return [q.inicio, sumarDias(q.inicio, 1)].map((f) => { const t = diaTexto(f); return t.charAt(0).toUpperCase() + t.slice(1); }); });
-    await expect(lineas.nth(0)).toContainText(`${d1} · Mañana`);
-    await expect(lineas.nth(0)).toContainText("$38.000");
-    await expect(lineas.nth(1)).toContainText(`${d2} · Doble`);
-    await expect(lineas.nth(1)).toContainText("$70.000");
-    await expect(lineas.nth(2)).toContainText("llegó 25 minutos tarde");
+    const filas = dias.locator(".dia-fila");
+    await expect(filas).toHaveCount(3);
+    const [d1, d2] = await page.evaluate(() => { const q = quincenaDe(hoyISO()); return [q.inicio, sumarDias(q.inicio, 1)].map((f) => { const t = diaTexto(f).replace(",", ""); return t.charAt(0).toUpperCase() + t.slice(1); }); });
+    await expect(filas.nth(0).locator(".dia-fecha")).toHaveText(d1);
+    await expect(filas.nth(0).locator(".turno-pill.manana")).toHaveText("Mañana");
+    await expect(filas.nth(0).locator(".dia-horas")).toContainText(/Entrada 8:00\sa\.\s?m\. · Salida 2:15\sp\.\s?m\./);
+    await expect(filas.nth(0).locator(".dia-valor")).toHaveText("$38.000");
+    await expect(filas.nth(1).locator(".dia-fecha")).toHaveText(d2);
+    await expect(filas.nth(1).locator(".turno-pill.doble")).toHaveText("Doble");
+    await expect(filas.nth(1).locator(".dia-valor")).toHaveText("$70.000");
+    await expect(filas.nth(2).locator(".dia-horas")).toContainText("25 minutos tarde");
   });
 
   test("v26: quincena como Q1/Q2 del mes; abre la actual y se vuelve a ella con un botón", async ({ page }) => {

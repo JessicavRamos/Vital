@@ -258,16 +258,26 @@ function htmlLiquidacion(f) {
         ${!pagada && !a.automatico ? `<button type="button" class="enlace pequeno" data-quitar-ajuste="${a.id}">Quitar</button>` : ""}</span>
         <span class="${Number(a.valor) < 0 ? "mal" : ""}">${signo(a.valor)}</span></li>`).join("")}</ul>` : "";
   const descuento = Number(l.descuento_sugerido) > 0
-    ? `<details class="liq-descuento"><summary>Descuento sugerido por tardanzas: <strong>${dinero(l.descuento_sugerido)}</strong>
+    ? `<details class="liq-descuento"><summary>Descuento sugerido (llegadas tarde y salidas antes): <strong>${dinero(l.descuento_sugerido)}</strong>
         ${pagada ? `<span class="suave">· ${Number(f.pago.descuento_aplicado) > 0 ? "se aplicó" : "no se aplicó"}</span>` : '<span class="suave">· tú decides si se aplica al pagar</span>'}</summary>
         <ul class="liq-lineas">${l.descuentos.map((d) => `<li><span>${fechaCorta(d.fecha)}${d.tarde ? ` · llegó ${minutosTexto(d.tarde)} tarde` : ""}${d.temprano ? ` · salió ${minutosTexto(d.temprano)} antes` : ""}</span>
           <span>${dinero(d.valor)}</span></li>`).join("")}</ul></details>` : "";
-  // Día por día (v26): "lunes 1 de diciembre · Mañana  $38.000"
-  const ESTADO_DIA = { sin_salida: "sin salida", incompleto: "incompleto, por revisar" };
+  // Día por día (v26): cada día en un renglón (se lee bien en el celular):
+  //   Martes 2 de diciembre  [Mañana]                      $38.000
+  //   Entrada 8:00 a. m. · Salida 2:15 p. m. · 25 minutos tarde
+  const ESTADO_DIA = { sin_salida: "Sin salida", incompleto: "Incompleto" };
+  const hora = (f) => (f ? horaTexto(f) : "—");
   const dias = Array.isArray(l.dias) && l.dias.length
     ? `<details class="liq-dias" open><summary>Días trabajados (${l.dias.length})</summary>
-        <ul class="liq-lineas">${l.dias.map((d) => `<li><span>${esc(primeraMayuscula(diaTexto(d.fecha)))} · ${esc(d.turno || "sin turno")}${estado.conSedes ? ` <span class="suave">· ${esc(d.sede)}</span>` : ""}${d.tarde ? ` <span class="suave">· llegó ${esc(minutosTexto(d.tarde))} tarde</span>` : ""}</span>
-          <span${d.estado === "ok" ? "" : ' class="mal"'}>${d.estado === "ok" ? dinero(d.valor) : esc(ESTADO_DIA[d.estado] || d.estado)}</span></li>`).join("")}</ul></details>` : "";
+        <ul class="dias-lista">${l.dias.map((d) => `<li class="dia-fila${d.estado === "ok" ? "" : " dia-revisar"}">
+          <div class="dia-izq">
+            <div class="dia-titulo"><span class="dia-fecha">${esc(primeraMayuscula(diaTexto(d.fecha).replace(",", "")))}</span>
+              ${d.turno ? `<span class="turno-pill ${esc(d.clase || "otro")}">${esc(d.turno)}</span>` : '<span class="suave">Sin turno</span>'}
+              ${estado.conSedes && d.sede ? `<span class="suave">${esc(d.sede)}</span>` : ""}</div>
+            <div class="dia-horas">Entrada ${esc(hora(d.llegada))} · Salida ${esc(hora(d.salida))}${d.tarde ? ` · <span class="mal">${esc(minutosTexto(d.tarde))} tarde</span>` : ""}${d.temprano ? ` · <span class="mal">salió ${esc(minutosTexto(d.temprano))} antes</span>` : ""}</div>
+          </div>
+          <div class="dia-valor">${d.estado === "ok" ? dinero(d.valor) : `<span class="mal">${esc(ESTADO_DIA[d.estado] || d.estado)}</span>`}</div>
+        </li>`).join("")}</ul></details>` : "";
   const total = pagada ? f.pago.total : l.total_sin_descuento;
   return `<article class="liquidacion${pagada ? " pagada" : ""}" data-usuario="${esc(f.usuario_id)}">
     <header><h3>${esc(f.persona)}</h3>
@@ -277,7 +287,7 @@ function htmlLiquidacion(f) {
     ${turnos}${dias}${ajustes}${descuento}
     <p class="liq-total"><span>${pagada ? "Pagado" : "Total a pagar"}</span><strong>${dinero(total)}</strong></p>
     ${!pagada && Number(l.descuento_sugerido) > 0
-      ? `<p class="liq-con-descuento">Descontando las tardanzas (${dinero(l.descuento_sugerido)}): <strong>${dinero(Number(total) - Number(l.descuento_sugerido))}</strong></p>` : ""}
+      ? `<p class="liq-con-descuento">Descontando llegadas tarde y salidas antes (${dinero(l.descuento_sugerido)}): <strong>${dinero(Number(total) - Number(l.descuento_sugerido))}</strong></p>` : ""}
     ${pagada
       ? `<p class="suave pequeno">Pagado el ${fechaHoraTexto(f.pago.pagado_en)} por ${esc(f.pago.pagado_por)} · ${esc(MEDIOS_PAGO[f.pago.medio] || f.pago.medio)}.
           Quedó congelado: si se corrige un turno, el ajuste pasa a la siguiente quincena.</p>`
@@ -600,7 +610,7 @@ async function vistaHistorial() {
           <p class="suave pequeno">Pagado el ${esc(fechaHoraTexto(p.pagado_en))} por ${esc(p.pagado_por)} · ${esc(MEDIOS_PAGO[p.medio] || p.medio)}</p>
           <ul class="liq-lineas">${(p.detalle.turnos || []).map((t) => `<li><span>${esc(t.sede)} · ${esc(t.turno)} × ${t.cantidad} <span class="suave">(${dinero(t.valor)} c/u)</span></span><span>${dinero(t.subtotal)}</span></li>`).join("")}
             ${(p.detalle.ajustes || []).map((a) => `<li><span>${esc(a.nota)}</span><span>${signo(a.valor)}</span></li>`).join("")}
-            ${Number(p.descuento_aplicado) > 0 ? `<li><span>Descuento por tardanzas</span><span class="mal">−${dinero(p.descuento_aplicado)}</span></li>` : ""}</ul>
+            ${Number(p.descuento_aplicado) > 0 ? `<li><span>Descuento por llegadas tarde y salidas antes</span><span class="mal">−${dinero(p.descuento_aplicado)}</span></li>` : ""}</ul>
         </div></details></li>`).join("")}</ul>`;
   } catch (error) {
     mostrarError($("#nm-historial"), error);

@@ -111,8 +111,8 @@ Característica: Nómina y turnos
 1. Las quincenas se llaman **Q1** (del 1 al 15) y **Q2** (del 16 al fin de mes): "Q1 diciembre 2026 · del 1 al 15 · actual".
 2. Nómina abre siempre la **quincena actual**: hasta el 15 es Q1; desde el 16, Q2. Si eliges otra, aparece el botón **Ir a la actual**.
 3. El aviso de Hoy "Ver liquidación" abre la quincena que está por pagar (ej.: el 1 de enero abre Q2 diciembre).
-4. Cada persona muestra **Días trabajados**: "Lunes 1 de diciembre · Mañana  $38.000". Los días sin salida o incompletos dicen eso en lugar del valor. Si llegó tarde, se ve cuánto.
-5. Debajo del total, en pequeño: **"Descontando las tardanzas ($1.000): $145.000"**. Es solo una referencia: el descuento se aplica (o no) al pagar.
+4. Cada persona muestra **Días trabajados**, un día por renglón: arriba el día y el turno resaltado con color (Mañana amarillo, Tarde azul, Doble morado), debajo "Entrada 8:00 a. m. · Salida 2:15 p. m." y, si aplica, cuánto llegó tarde o salió antes; a la derecha el valor del día. Los días sin salida o incompletos dicen eso en lugar del valor.
+5. Debajo del total, en pequeño: **"Descontando llegadas tarde y salidas antes ($1.000): $145.000"**. El descuento sugerido suma las dos cosas (con 10 minutos de gracia, $500 por cada bloque de 10 minutos; se cambia en Turnos → Reglas). Es solo una referencia: se aplica (o no) al pagar.
 6. Los tiempos se leen fácil: menos de una hora en minutos exactos ("55 minutos"); desde una hora, al cuarto de hora más cercano ("1 hora", "1 hora y 15", "1 hora y media", "2 horas"). Ej.: "Llegó 1 hora y media tarde." (antes "Llegó 86 minutos tarde.").
 
 ```gherkin
@@ -131,6 +131,6 @@ Característica: Quincena y detalle por persona
   Escenario: Días de cada persona
     Dado que Andrés trabajó Mañana el 1, Doble el 2 y Mañana el 3 (25 minutos tarde)
     Entonces su tarjeta dice "Días trabajados (3)"
-    Y "Martes 1 de diciembre · Mañana" con "$38.000"
-    Y debajo del total "Descontando las tardanzas ($1.000): $145.000"
+    Y "Martes 1 de diciembre" con el turno "Mañana", "Entrada 8:00 a. m. · Salida 2:15 p. m." y "$38.000"
+    Y debajo del total "Descontando llegadas tarde y salidas antes ($1.000): $145.000"
 ```

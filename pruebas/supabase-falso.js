@@ -372,7 +372,7 @@
       const dias = ms.slice().sort((a, b) => (a.fecha < b.fecha ? -1 : 1)).map((m) => {
         const t = T.turnos.find((x) => x.id === m.turno_id) || {}; const sd = T.sedes.find((x) => x.id === m.sede_id) || {};
         const est = !m.salida ? "sin_salida" : m.incompleta ? "incompleto" : "ok";
-        return { fecha: m.fecha, sede: sd.nombre, turno: t.nombre || null, valor: est === "ok" && t.id ? valor(t.id, m.fecha) : null, estado: est, tarde: m.minutos_tarde, temprano: m.minutos_temprano };
+        return { fecha: m.fecha, sede: sd.nombre, turno: t.nombre || null, valor: est === "ok" && t.id ? valor(t.id, m.fecha) : null, estado: est, tarde: m.minutos_tarde, temprano: m.minutos_temprano, clase: t.clase || null, llegada: m.llegada, salida: m.salida };
       });
       return { dias, periodo_inicio: qz.inicio, periodo_fin: qz.fin, dia_pago: qz.dia_pago, turnos, total_turnos: tt, ajustes, total_ajustes: ta, descuentos,
         descuento_sugerido: descuentos.reduce((s, x) => s + x.valor, 0), sin_salida: ms.filter((m) => !m.salida).length,

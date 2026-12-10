@@ -209,6 +209,9 @@ prueba("D2", "Un día sin salida aparece sin valor y con su estado", ADMIN,
        "select (e ->> 'estado') || ' ' || coalesce(e ->> 'valor', 'sin valor') from liquidacion_quincena('2026-12-01'), jsonb_array_elements(liquidacion -> 'dias') e;",
        ("ok", "sin_salida sin valor"),
        prep=f"set session_replication_role = replica;\ninsert into marcaciones (negocio_id, sede_id, usuario_id, fecha, llegada) values (1, 1, '{COL}', '2026-12-01', '2026-12-01 08:00-05');\nset session_replication_role = origin;\n")
+prueba("D5", "Cada día trae entrada, salida y tipo de turno", ADMIN, DIAS +
+       "select (e ->> 'clase') || ' ' || to_char((e ->> 'llegada')::timestamptz at time zone 'America/Bogota', 'HH24:MI') || '-' || to_char((e ->> 'salida')::timestamptz at time zone 'America/Bogota', 'HH24:MI') from liquidacion_quincena('2026-12-01'), jsonb_array_elements(liquidacion -> 'dias') e limit 1;",
+       ("ok", "manana 08:00-14:15"))
 prueba("D3", "Alerta con horas: 1 hora y 15 tarde", ADMIN, ag(COL, 4, "09:15", "14:15", turno=TURNO("Mañana")) +
        "select detalle from nomina_alertas() where tipo = 'muy_tarde';", ("ok", "Llegó 1 hora y 15 tarde."))
 prueba("D4", "duracion_texto: minutos exactos bajo una hora; cuartos de hora desde una hora", ADMIN,

@@ -218,3 +218,37 @@ Característica: Recuperar contraseña v6
     Cuando se abre el sitio
     Entonces el login muestra "El enlace para cambiar la contraseña venció o ya se usó. Pide uno nuevo."
 ```
+
+## Menú agrupado (diciembre 2026)
+
+1. El menú tiene 5 entradas: **Hoy** y **Clientes y mascotas** sueltas; **Citas** (Agendar, Agenda), **Equipo** (Nómina, Usuarios) y **Mi negocio** (Reportes, Catálogos, Sedes, Suscripción) como grupos. DALU ve además **Negocios · DALU**.
+2. Los grupos se abren **de a uno**: al abrir uno se cierra el otro. El grupo de la pantalla actual está abierto.
+3. Si de un grupo solo queda una opción para esa persona (ej. el colaborador), se muestra suelta, sin grupo.
+4. En el **celular** hay una barra abajo con **Hoy, Agendar, Agenda, Clientes y Más**. "Más" abre el menú completo.
+5. Una pantalla nueva se agrega a un grupo existente (`MENU_GRUPOS` en app.js); si no se agrega, aparece suelta al final del menú para no perderse.
+
+```gherkin
+# language: es
+Característica: Menú agrupado
+
+  Escenario: Abrir un grupo cierra el otro
+    Dado que abrí el grupo "Citas"
+    Cuando abro "Equipo"
+    Entonces "Citas" se cierra
+
+  Escenario: Colaborador
+    Dado que entro como colaborador
+    Entonces veo Hoy, Citas, Clientes y mascotas y Catálogos (suelto)
+
+  Escenario: Celular
+    Dado que estoy en el celular
+    Entonces abajo veo Hoy, Agendar, Agenda, Clientes y Más
+```
+
+## Cambiar mi contraseña (diciembre 2026)
+
+1. En **Mi perfil** (clic en tu nombre) hay una sección **Contraseña** con el botón **Cambiar mi contraseña**, para todos los roles.
+2. Pide la contraseña nueva dos veces (mínimo 6 caracteres) y tiene "Mostrar contraseñas". No necesita correo: usa la sesión abierta.
+3. Mensajes claros: "debe ser distinta a la que tienes ahora", "es muy débil", "Por seguridad, cierra sesión, vuelve a entrar y cambia la contraseña enseguida" (si Supabase lo exige) y "Tu sesión se cerró".
+4. En **¿Olvidaste tu contraseña?**, si el correo no se puede enviar, dice: "No pudimos enviarte el correo en este momento. Inténtalo en unos minutos o pídele a tu administrador que te ayude a entrar."
+5. Los correos de Vital (recuperar contraseña, confirmar cuenta) salen por **Resend** desde `no-responder@dalu.pro` (SMTP propio en Supabase, configurado el 13/12/2026; dominio verificado en Namecheap).

@@ -586,9 +586,15 @@
         updateUser: async (d) => {
           window.__log.push(["updateUser", d]);
           if (location.search.includes("sesionperdida")) return { data: { user: null }, error: { message: "Auth session missing!" } };
+          if (d.password && location.search.includes("clavereauth")) return { data: { user: null }, error: { code: "reauthentication_needed", message: "Password update requires reauthentication" } };
+          if (d.password && location.search.includes("claveigual")) return { data: { user: null }, error: { code: "same_password", message: "New password should be different from the old password." } };
           return { data: { user: sesion && sesion.user }, error: null };
         },
-        resetPasswordForEmail: async (e, o) => { window.__log.push(["reset", e, o]); return { error: null }; },
+        resetPasswordForEmail: async (e, o) => {
+          window.__log.push(["reset", e, o]);
+          if (location.search.includes("correofalla")) return { error: { message: "Error sending recovery email" } };
+          return { error: null };
+        },
         signUp: async (d) => {
           window.__log.push(["signUp", d.email, d.options]);
           if (!T.invitaciones.some((i) => i.correo === d.email.toLowerCase())) return { data: {}, error: { message: "Database error saving new user" } };

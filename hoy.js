@@ -58,6 +58,45 @@ function resumenDelDia(citas, serviciosMes) {
   return texto;
 }
 
+// Cifras del día como 4 tarjetas grandes: citas, por atender, cobrado y por cobrar.
+function htmlCifrasHoy(citas) {
+  const activas = citas.filter((c) => c.estado !== "cancelada");
+  const porAtender = activas.filter((c) => c.estado === "pendiente");
+  const cobrado = activas.filter((c) => c.estado === "realizada").reduce((s, c) => s + (Number(c.precio_cobrado) || 0), 0);
+  const porCobrar = porAtender.reduce((s, c) => s + (Number(precioCita(c)) || 0), 0);
+  const tarjeta = (titulo, valor, clase = "") => `<div class="cifra${clase}"><span>${titulo}</span><b>${valor}</b></div>`;
+  return `<div class="cifras-hoy">
+    ${tarjeta("Citas de hoy", activas.length)}${tarjeta("Por atender", porAtender.length, porAtender.length ? " marca" : "")}
+    ${tarjeta("Cobrado", dinero(cobrado), cobrado ? " bien" : "")}${tarjeta("Por cobrar", dinero(porCobrar))}</div>`;
+}
+
+// Tarjetas que se abren y se cierran (Cumpleaños, A quién buscar, Nómina). Se recuerda cómo las dejó cada persona.
+const PLEGABLES_INICIO = { "h-cumples": true, "h-buscar": false, "h-nomina-caja": false };
+function plegableAbierto(id) {
+  try { const g = JSON.parse(localStorage.getItem("vital.plegables") || "{}"); if (id in g) return !!g[id]; } catch (error) { /* sin almacenamiento */ }
+  return PLEGABLES_INICIO[id];
+}
+function recordarPlegables() {
+  $$("details.tarjeta-plegable").forEach((d) => d.addEventListener("toggle", () => {
+    try {
+      const g = JSON.parse(localStorage.getItem("vital.plegables") || "{}");
+      g[d.id] = d.open;
+      localStorage.setItem("vital.plegables", JSON.stringify(g));
+    } catch (error) { /* sin almacenamiento */ }
+  }));
+}
+const abiertoSi = (id) => (plegableAbierto(id) ? " open" : "");
+
+// Tarjeta de Nómina: se muestra solo si hay avisos; cerrada, dice en una línea de qué se trata.
+function actualizarPlegableNomina() {
+  const caja = $("#h-nomina-caja"), cuerpo = $("#h-nomina");
+  if (!caja || !cuerpo) return;
+  const avisos = $$(".aviso-nomina", cuerpo);
+  caja.hidden = !avisos.length;
+  $("#h-cuantos-nomina").textContent = avisos.length ? `(${avisos.length})` : "";
+  $("#h-resumen-nomina").textContent = avisos.map((a) => (a.querySelector("strong") || a).textContent.replace(/:$/, "")).join(" · ");
+}
+
 // Citas del día en una línea de tiempo. Todas tienen la misma altura (no se usa la duración).
 // La cita "actual" es la última pendiente cuya hora ya llegó: se resalta y su botón Terminar es el principal.
 function htmlJornada(citas) {
@@ -75,8 +114,7 @@ function htmlJornada(citas) {
     const detalle = [c.servicio ?? "Sin servicio", c.guia ? `guía ${c.guia}` : ""].filter(Boolean).join(", ");
     const acciones = hecha
       ? `<button class="btn chico alt" data-recoger="${c.id}" title="Avisar por WhatsApp que ya puede recogerlo">Avisar</button>${botonMenu(c.id)}`
-      : `<button class="btn chico${esActual ? "" : " alt"}" data-terminar="${c.id}">${esActual ? icono("check", { tam: 16 }) : ""}Terminar</button>
-         <button class="btn chico alt solo-icono" data-recordar="${c.id}" title="Recordar la cita por WhatsApp" aria-label="Recordar la cita de ${esc(c.mascota)} por WhatsApp">${icono("whatsapp", { tam: 17 })}</button>${botonMenu(c.id)}`;
+      : `<button class="btn chico${esActual ? "" : " alt"}" data-terminar="${c.id}">${esActual ? icono("check", { tam: 16 }) : ""}Terminar</button>${botonMenu(c.id)}`;
     html += `<div class="jornada-cita${hecha ? " hecha" : ""}${esActual ? " actual" : ""}">
       <div class="jornada-hora" aria-label="${esc(horaTexto(c.fecha_hora))}"><b>${esc(hora)}</b><span>${esc(ampm.join(" "))}</span></div>
       <div class="jornada-punto" aria-hidden="true">${hecha ? icono("check", { tam: 10 }) : ""}</div>
@@ -150,7 +188,9 @@ async function cargarCumples() {
   caja.hidden = !lista.length;
   if (!lista.length) { caja.innerHTML = ""; return; }
   const cuando = (p) => textoCuandoCumple({ fecha: p.cumple, dias: p.dias_faltan });
-  caja.innerHTML = `<h2 id="h-titulo-cumples">${icono("pastel", { tam: 20 })} Cumpleaños esta semana <span class="suave">${porFelicitar.length ? `(${porFelicitar.length})` : ""}</span></h2>
+  caja.innerHTML = `<summary><h2 id="h-titulo-cumples">${icono("pastel", { tam: 20 })} Cumpleaños esta semana <span class="suave">${porFelicitar.length ? `(${porFelicitar.length})` : ""}</span></h2>
+    <span class="plegable-resumen">${esc(porFelicitar.map((p) => p.mascota).join(", ") || "Ya felicitaste a todos")}</span>${icono("bajar", { tam: 18, clase: "ico plegable-flecha" })}</summary>
+    <div class="plegable-cuerpo">
     ${porFelicitar.length ? porFelicitar.map((p) => `<div class="buscar-item cumple-item${p.dias_faltan === 0 ? " es-hoy" : ""}">
         <div class="buscar-datos">
           <div class="buscar-titulo">${iconoEspecie(p.especie, 19)}<button class="enlace buscar-nombre" data-ficha="${p.mascota_id}" title="Ver ficha e historial">${esc(p.mascota)}</button></div>
@@ -166,7 +206,7 @@ async function cargarCumples() {
       ${verFelicitados ? felicitados.map((p) => `<div class="item descartado">
         <div><button class="enlace" data-ficha="${p.mascota_id}">${esc(p.mascota)}</button>
           <span class="suave">${esc(p.cliente)} · Felicitado el ${esc(fechaCorta(p.felicitado_en))}${p.felicitado_por ? ` · ${esc(String(p.felicitado_por).replace(/\s*\(.*\)$/, ""))}` : ""}</span></div>
-        <button class="btn chico alt" data-desfelicitar="${p.felicitado_id}">Volver a la lista</button></div>`).join("") : ""}` : ""}`;
+        <button class="btn chico alt" data-desfelicitar="${p.felicitado_id}">Volver a la lista</button></div>`).join("") : ""}` : ""}</div>`;
 
   const de = (id) => lista.find((p) => p.mascota_id === Number(id));
   $$("[data-felicitar]", caja).forEach((b) => b.addEventListener("click", () => felicitar(de(b.dataset.felicitar))));
@@ -271,7 +311,7 @@ async function cargarHoy() {
   const descartados = todosPendientes.filter((p) => idDescarte.has(claveDescarte(p)));
 
   // Cifras del día: citas, pendientes, realizadas, lo cobrado y lo que falta por cobrar
-  if ($("#h-cifras")) $("#h-cifras").innerHTML = citas.length ? htmlResumenAgenda(citas) : "";
+  if ($("#h-cifras")) $("#h-cifras").innerHTML = htmlCifrasHoy(citas);
   $("#h-citas").innerHTML = htmlJornada(citas);
 
   $$("[data-terminar]", $("#h-citas")).forEach((b) => b.addEventListener("click", () =>
@@ -285,6 +325,9 @@ async function cargarHoy() {
 
   if (!$("#h-pendientes")) return; // el plan no incluye recordatorios
   $("#h-cuantos-buscar").textContent = pendientes.length ? `(${pendientes.length})` : "";
+  $("#h-resumen-buscar").textContent = pendientes.length
+    ? pendientes.slice(0, 3).map((p) => `${p.mascota} (${p.dias_de_retraso <= 0 ? "le toca hoy" : cuenta(p.dias_de_retraso, "día", "días") + " tarde"})`).join(", ") + (pendientes.length > 3 ? "…" : "")
+    : "Nadie por buscar por ahora.";
   // Dos listas desplegables: tiempo sin volver y servicio. Los números de cada una tienen en cuenta la otra.
   const grupos = [...new Set(pendientes.map((p) => p.grupo))].sort(comparar);
   if (grupoBuscar !== "todos" && !grupos.includes(grupoBuscar)) grupoBuscar = "todos";
@@ -409,29 +452,51 @@ Esperamos verlos muy pronto y seguir compartiendo momentos especiales con ustede
 }
 
 PANTALLAS.hoy = {
-  html: () => `<header class="hoy-cabeza">
-      <h1 id="h-saludo">${esc(saludoDelDia())}</h1>
-      <div id="h-cifras" class="hoy-cifras"></div>
+  // Cabeza con saludo, fecha y UN botón principal (Agendar cita); 4 cifras; a la izquierda las citas y
+  // a la derecha tarjetas que se abren y se cierran (Cumpleaños, A quién buscar, Nómina).
+  html: () => {
+    const conRecordatorios = moduloActivo("recordatorios");
+    const conNomina = esAdmin() && moduloActivo("nomina");
+    const agendar = MENU.find((m) => m.clave === "agendar");
+    return `<header class="hoy-cabeza">
+      <div><h1 id="h-saludo">${esc(saludoDelDia())}</h1><p class="suave hoy-fecha">${esc(primeraMayusculaHoy(fechaLarga()))}</p></div>
+      ${agendar && puedeVer(agendar) ? `<a class="btn" href="#/agendar">${icono("mas", { tam: 18 })} Agendar cita</a>` : ""}
     </header>
+    <div id="h-cifras"></div>
     <div id="h-renovacion"></div>
-    <div id="h-nomina"></div>
-    <div class="hoja-hoy${moduloActivo("recordatorios") ? "" : " sin-lado"}">
-      <section class="jornada" aria-labelledby="h-titulo-citas">
-        <h2 id="h-titulo-citas" class="oculto-visual">Citas de hoy</h2>
+    <div class="hoja-hoy${conRecordatorios || conNomina ? "" : " sin-lado"}">
+      <section class="jornada tarjeta-hoy" aria-labelledby="h-titulo-citas">
+        <h2 id="h-titulo-citas">Citas de hoy</h2>
         <div id="h-citas" class="jornada-riel"><p class="suave">Cargando…</p></div>
       </section>
-      ${moduloActivo("recordatorios") ? `<div class="lado-hoy">
-        <section id="h-cumples" class="cumples-hoy" aria-labelledby="h-titulo-cumples" hidden></section>
-        <section aria-labelledby="h-titulo-buscar">
-        <h2 id="h-titulo-buscar">A quién buscar hoy <span class="suave" id="h-cuantos-buscar"></span></h2>
-        <p class="suave lado-ayuda">Clientes a los que ya les toca volver.</p>
-        <div id="h-buscar-controles"></div>
-        <div id="h-pendientes" class="lista-buscar"><p class="suave">Cargando…</p></div>
-        <div id="h-buscar-mas"></div>
-        <div id="h-descartados" class="descartados"></div></section></div>` : ""}
-    </div>`,
-  despues: () => { avisoRenovacion(); if (typeof avisosNominaHoy === "function") avisosNominaHoy(); promesaCumples = moduloActivo("recordatorios") ? cargarCumples() : Promise.resolve(); return cargarHoy(); },
+      ${conRecordatorios || conNomina ? `<div class="lado-hoy">
+        ${conRecordatorios ? `<details id="h-cumples" class="tarjeta-plegable cumples-hoy" aria-labelledby="h-titulo-cumples" hidden${abiertoSi("h-cumples")}></details>
+        <details id="h-buscar" class="tarjeta-plegable"${abiertoSi("h-buscar")}>
+          <summary><h2 id="h-titulo-buscar">A quién buscar hoy <span class="suave" id="h-cuantos-buscar"></span></h2>
+            <span class="plegable-resumen" id="h-resumen-buscar">Cargando…</span>${icono("bajar", { tam: 18, clase: "ico plegable-flecha" })}</summary>
+          <div class="plegable-cuerpo">
+            <p class="suave lado-ayuda">Clientes a los que ya les toca volver.</p>
+            <div id="h-buscar-controles"></div>
+            <div id="h-pendientes" class="lista-buscar"><p class="suave">Cargando…</p></div>
+            <div id="h-buscar-mas"></div>
+            <div id="h-descartados" class="descartados"></div>
+          </div></details>` : ""}
+        ${conNomina ? `<details id="h-nomina-caja" class="tarjeta-plegable" hidden${abiertoSi("h-nomina-caja")}>
+          <summary><h2>Nómina <span class="suave" id="h-cuantos-nomina"></span></h2>
+            <span class="plegable-resumen" id="h-resumen-nomina"></span>${icono("bajar", { tam: 18, clase: "ico plegable-flecha" })}</summary>
+          <div class="plegable-cuerpo" id="h-nomina"></div></details>` : '<div id="h-nomina" hidden></div>'}
+      </div>` : '<div id="h-nomina" hidden></div>'}
+    </div>`;
+  },
+  despues: () => {
+    avisoRenovacion();
+    recordarPlegables();
+    if (typeof avisosNominaHoy === "function") Promise.resolve(avisosNominaHoy()).then(actualizarPlegableNomina).catch(() => {});
+    promesaCumples = moduloActivo("recordatorios") ? cargarCumples() : Promise.resolve();
+    return cargarHoy();
+  },
 };
+const primeraMayusculaHoy = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
 
 // Recordatorio suave para el administrador: 3 días antes de renovar el plan, o si quedó pendiente.
 // Se puede cerrar (vuelve a salir al otro día si sigue pendiente).

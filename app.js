@@ -33,6 +33,9 @@ const ICONOS = {
   alerta: '<path d="M12 4 2.8 19.5h18.4L12 4z"/><path d="M12 10v4.5M12 17v.01"/>',
   descargar: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
   mas: '<path d="M12 5v14M5 12h14"/>',
+  lineas: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  bajar: '<path d="m6 9 6 6 6-6"/>',
+  tienda: '<path d="M4 10v10h16V10M3 10l1.5-5h15L21 10M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M10 20v-5h4v5"/>',
   no: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   pausa: '<path d="M9 5.5v13M15 5.5v13"/>',
   nomina: '<rect x="2.5" y="6" width="19" height="13" rx="3"/><path d="M2.5 10.5h19"/><circle cx="16.5" cy="14.8" r="1.4"/><path d="M6 3.5h10"/>',
@@ -1135,8 +1138,25 @@ function pedirNombre() {
     <div class="acciones">
       <button type="button" class="btn alt" id="n-volver">Volver</button>
       <button type="submit" class="btn">Guardar</button>
-    </div></form>`);
+    </div></form>
+    <section class="perfil-clave" aria-labelledby="c-titulo">
+      <h3 id="c-titulo">Contraseña</h3>
+      <button type="button" class="btn alt chico" id="c-abrir" aria-expanded="false" aria-controls="form-mi-clave">Cambiar mi contraseña</button>
+      <form id="form-mi-clave" hidden novalidate>
+        <label for="c-nueva">Contraseña nueva</label>
+        <input id="c-nueva" type="password" autocomplete="new-password" minlength="6" required>
+        <label for="c-repetir">Escríbela otra vez</label>
+        <input id="c-repetir" type="password" autocomplete="new-password" minlength="6" required>
+        <label class="casilla"><input type="checkbox" id="c-ver"> Mostrar contraseñas</label>
+        <p id="c-error" class="error" role="alert"></p>
+        <div class="acciones">
+          <button type="button" class="btn alt" id="c-cancelar">Cancelar</button>
+          <button type="submit" class="btn">Guardar contraseña</button>
+        </div>
+      </form>
+    </section>`);
   $("#n-volver").addEventListener("click", () => cerrarDialogo());
+  montarCambioDeClave();
   if (conJornada) pintarJornada();
   $("#form-nombre").addEventListener("submit", async (evento) => {
     evento.preventDefault();
@@ -1148,6 +1168,50 @@ function pedirNombre() {
       pintar();
     } catch (error) {
       $("#n-error").textContent = mensajeError(error);
+    }
+  });
+}
+
+// Mi perfil → Cambiar mi contraseña: sin correo, con la sesión abierta.
+function textoErrorClave(error) {
+  const m = String((error && (error.code || "") + " " + (error.message || "")) || "");
+  if (/reauthentication|reauthenticate/i.test(m)) return "Por seguridad, cierra sesión, vuelve a entrar y cambia la contraseña enseguida.";
+  if (/same_password|different from the old/i.test(m)) return "La contraseña nueva debe ser distinta a la que tienes ahora.";
+  if (/weak_password|at least|should contain/i.test(m)) return "Esa contraseña es muy débil. Usa al menos 6 caracteres, mezclando letras y números.";
+  if (/auth session missing|session.not.found|refresh token/i.test(m)) return "Tu sesión se cerró. Vuelve a entrar e inténtalo de nuevo.";
+  return mensajeError(error);
+}
+function montarCambioDeClave() {
+  const abrir = $("#c-abrir"), formulario = $("#form-mi-clave");
+  if (!abrir || !formulario) return;
+  const mostrar = (si) => {
+    formulario.hidden = !si;
+    abrir.hidden = si;
+    abrir.setAttribute("aria-expanded", String(si));
+    if (si) $("#c-nueva").focus();
+    else { formulario.reset(); $("#c-error").textContent = ""; abrir.focus(); }
+  };
+  abrir.addEventListener("click", () => mostrar(true));
+  $("#c-cancelar").addEventListener("click", () => mostrar(false));
+  $("#c-ver").addEventListener("change", (e) => { $("#c-nueva").type = $("#c-repetir").type = e.target.checked ? "text" : "password"; });
+  formulario.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    const caja = $("#c-error"), boton = $("button[type=submit]", formulario);
+    const clave = $("#c-nueva").value, repetida = $("#c-repetir").value;
+    caja.textContent = "";
+    if (clave.length < 6) { caja.textContent = "La contraseña debe tener al menos 6 caracteres."; return; }
+    if (clave !== repetida) { caja.textContent = "Las dos contraseñas no son iguales."; return; }
+    boton.disabled = true;
+    boton.textContent = "Guardando…";
+    try {
+      const { error } = await db.auth.updateUser({ password: clave });
+      if (error) throw error;
+      cerrarDialogo();
+      aviso("Listo: tu contraseña cambió. Úsala la próxima vez que entres.");
+    } catch (error) {
+      caja.textContent = textoErrorClave(error);
+      boton.disabled = false;
+      boton.textContent = "Guardar contraseña";
     }
   });
 }
@@ -1166,6 +1230,20 @@ const MENU = [
   { clave: "suscripcion", titulo: "Suscripción", publica: false, soloAdmin: true },
   { clave: "negocios", titulo: "Negocios · DALU", publica: false, soloDalu: true },
 ];
+
+// Menú agrupado: lo diario suelto y lo demás en grupos que se abren de a uno.
+// Si de un grupo solo queda una opción visible (ej. el colaborador), se muestra suelta, sin grupo.
+// Una pantalla nueva entra en un grupo existente: así el menú no crece.
+const MENU_GRUPOS = [
+  { clave: "hoy" },
+  { grupo: "citas", titulo: "Citas", icono: "agenda", hijos: ["agendar", "agenda"] },
+  { clave: "clientes" },
+  { grupo: "equipo", titulo: "Equipo", icono: "usuarios", hijos: ["nomina", "usuarios"] },
+  { grupo: "negocio", titulo: "Mi negocio", icono: "tienda", hijos: ["reportes", "catalogos", "sedes", "suscripcion"] },
+  { clave: "negocios" },
+];
+// Celular: barra de abajo con lo que más se usa; "Más" abre el menú completo.
+const BARRA_INFERIOR = [["hoy", "Hoy"], ["agendar", "Agendar"], ["agenda", "Agenda"], ["clientes", "Clientes"]];
 
 /* ---------- Roles: administrador y empleado ---------- */
 const esAdmin = () => estado.rol === "administrador";
@@ -1401,7 +1479,10 @@ function pedirRecuperacion() {
       caja.textContent = "Si el correo está registrado, te llegará un enlace en unos minutos. Revisa también la carpeta de spam.";
       boton.textContent = "Enviado";
     } catch (error) {
-      caja.textContent = mensajeError(error);
+      const m = String((error && error.message) || "");
+      caja.textContent = /not authorized|rate limit|sending|smtp|email/i.test(m)
+        ? "No pudimos enviarte el correo en este momento. Inténtalo en unos minutos o pídele a tu administrador que te ayude a entrar."
+        : mensajeError(error);
       boton.disabled = false;
       boton.textContent = "Enviar enlace";
     }
@@ -1484,9 +1565,37 @@ function htmlPublico() {
   </div>`;
 }
 
+function htmlEnlaceMenu(m, clave) {
+  return `<a href="#/${m.clave}"${m.clave === clave ? ' aria-current="page"' : ""}>${icono(m.clave)}<span>${esc(m.titulo)}</span></a>`;
+}
+function htmlMenu(clave) {
+  const porClave = (k) => MENU.find((m) => m.clave === k);
+  const enGrupo = new Set(MENU_GRUPOS.flatMap((g) => g.hijos || []));
+  const partes = MENU_GRUPOS.map((g) => {
+    if (!g.grupo) { const m = porClave(g.clave); return m && puedeVer(m) ? htmlEnlaceMenu(m, clave) : ""; }
+    const hijos = g.hijos.map(porClave).filter((m) => m && puedeVer(m));
+    if (!hijos.length) return "";
+    if (hijos.length === 1) return htmlEnlaceMenu(hijos[0], clave);
+    const abierto = hijos.some((m) => m.clave === clave);
+    return `<div class="grupo-menu${abierto ? " con-actual" : ""}">
+      <button type="button" class="grupo-boton" data-grupo="${g.grupo}" aria-expanded="${abierto}" aria-controls="grupo-${g.grupo}">
+        ${icono(g.icono)}<span>${esc(g.titulo)}</span>${icono("bajar", { tam: 16, clase: "ico grupo-flecha" })}</button>
+      <div class="grupo-hijos" id="grupo-${g.grupo}"${abierto ? "" : " hidden"}>${hijos.map((m) => htmlEnlaceMenu(m, clave)).join("")}</div></div>`;
+  });
+  // Pantallas que aún no están en ningún grupo: al final, sueltas (para no perderlas)
+  const sueltas = MENU.filter((m) => !enGrupo.has(m.clave) && !MENU_GRUPOS.some((g) => g.clave === m.clave) && puedeVer(m))
+    .map((m) => htmlEnlaceMenu(m, clave));
+  return partes.join("") + sueltas.join("");
+}
+function htmlBarraInferior(clave) {
+  const accesos = BARRA_INFERIOR.map(([k, t]) => [MENU.find((m) => m.clave === k), t]).filter(([m]) => m && puedeVer(m));
+  return `<nav class="barra-inferior" aria-label="Accesos rápidos">${accesos.map(([m, t]) =>
+    `<a href="#/${m.clave}"${m.clave === clave ? ' aria-current="page"' : ""}>${icono(m.clave, { tam: 22 })}<span>${esc(t)}</span></a>`).join("")}
+    <button type="button" id="barra-mas" aria-controls="menu-secciones" aria-expanded="false">${icono("lineas", { tam: 22 })}<span>Más</span></button></nav>`;
+}
+
 function htmlPanel(clave) {
-  const enlaces = MENU.filter(puedeVer).map((m) =>
-    `<a href="#/${m.clave}"${m.clave === clave ? ' aria-current="page"' : ""}>${icono(m.clave)}<span>${esc(m.titulo)}</span></a>`).join("");
+  const enlaces = htmlMenu(clave);
   const nombre = nombreUsuario();
   return `<div class="app">
     <aside class="lateral">
@@ -1497,7 +1606,7 @@ function htmlPanel(clave) {
       </div>
       <nav aria-label="Secciones" id="menu-secciones">${enlaces}</nav>
       <div class="pie">
-        <button id="perfil" class="usuario" title="Mi perfil: mi nombre y mi jornada">${icono("usuarios", { tam: 18 })}<span class="usuario-nombre">${nombre ? esc(nombre) : "Escribe tu nombre"}</span>
+        <button id="perfil" class="usuario" title="Mi perfil: mi nombre, mi jornada y mi contraseña">${icono("usuarios", { tam: 18 })}<span class="usuario-nombre">${nombre ? esc(nombre) : "Escribe tu nombre"}</span>
           <span class="rol-usuario">${esc(esAdmin() ? "Administrador" : "Colaborador")}</span></button>
         <button id="salir" class="btn alt">Cerrar sesión</button>
         <p class="firma-producto">${esc(NOMBRE_PRODUCTO)}</p>
@@ -1513,6 +1622,7 @@ function htmlPanel(clave) {
       ${htmlAvisoPausa()}
       <section id="pantalla" tabindex="-1"></section>
     </div>
+    ${htmlBarraInferior(clave)}
   </div>`;
 }
 
@@ -1584,12 +1694,25 @@ function montarPanel() {
   const selectorSede = $("#sede-actual");
   if (selectorSede) selectorSede.addEventListener("change", () => cambiarSede(selectorSede.value));
   // Celular: el menú se abre y se cierra con el botón ☰
-  const lateral = $(".lateral"), botonMenuMovil = $("#menu-movil");
-  botonMenuMovil.addEventListener("click", () => {
+  const lateral = $(".lateral"), botonMenuMovil = $("#menu-movil"), botonMas = $("#barra-mas");
+  const abrirMenuMovil = () => {
     const abierto = lateral.classList.toggle("abierta");
     botonMenuMovil.setAttribute("aria-expanded", String(abierto));
     botonMenuMovil.setAttribute("aria-label", abierto ? "Cerrar menú" : "Abrir menú");
-  });
+    if (botonMas) botonMas.setAttribute("aria-expanded", String(abierto));
+    if (abierto) window.scrollTo({ top: 0 });
+  };
+  botonMenuMovil.addEventListener("click", abrirMenuMovil);
+  if (botonMas) botonMas.addEventListener("click", abrirMenuMovil);
+  // Grupos del menú: se abre uno a la vez
+  $$(".grupo-boton").forEach((b) => b.addEventListener("click", () => {
+    const abrir = b.getAttribute("aria-expanded") !== "true";
+    $$(".grupo-boton").forEach((otro) => {
+      const si = otro === b && abrir;
+      otro.setAttribute("aria-expanded", String(si));
+      $("#" + otro.getAttribute("aria-controls")).hidden = !si;
+    });
+  }));
   $("#buscador").addEventListener("keydown", (evento) => {
     if (evento.key !== "Enter") return;
     estado.busqueda = evento.target.value.trim();

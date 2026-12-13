@@ -14,7 +14,7 @@ const PANTALLAS_COLAB = ["hoy", "agendar", "agenda", "clientes", "catalogos"];
 const SOLO_ADMIN = ["reportes", "sedes", "usuarios", "nomina", "suscripcion"];
 
 // Prepara la página: Supabase y Excel falsos, sin internet, y junta los errores que aparezcan.
-async function preparar(page) {
+async function preparar(page, opciones = {}) {
   const problemas = [];
   page.on("pageerror", (e) => problemas.push("pageerror: " + e));
   page.on("console", (m) => { if (m.type() === "error") problemas.push("console: " + m.text()); });
@@ -24,6 +24,11 @@ async function preparar(page) {
   await page.route(/\/config\.js(\?|$)/, (r) => r.fulfill({ body: CONFIG_PRUEBAS, contentType: "text/javascript" }));
   await page.route(SUPABASE_CDN, (r) => r.fulfill({ path: path.join(__dirname, "supabase-falso.js"), contentType: "text/javascript" }));
   await page.route(EXCEL_CDN, (r) => r.fulfill({ body: "window.XLSX={utils:{}}", contentType: "text/javascript" }));
+  // En Hoy, A quién buscar y Nómina empiezan cerradas; para las pruebas de su contenido se dejan abiertas.
+  // (menu.spec / hoy.spec prueban cómo empiezan de verdad)
+  if (!opciones.plegablesDeVerdad) await page.addInitScript(() => {
+    try { if (!localStorage.getItem("vital.plegables")) localStorage.setItem("vital.plegables", JSON.stringify({ "h-buscar": true, "h-nomina-caja": true })); } catch (e) { /* nada */ }
+  });
   return problemas;
 }
 // Solo cuentan errores propios: los de recursos externos cortados a propósito no.

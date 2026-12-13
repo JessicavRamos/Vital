@@ -492,3 +492,8 @@ Característica: Agenda con el estilo La jornada
     Dado que "Luna" es perro
     Entonces su cita muestra el ícono de perro junto al nombre
 ```
+
+## Filtro Día / Semana (diciembre 2026)
+
+- Arriba a la derecha el filtro es **Día · Semana** (Semana = 7 días desde el día elegido).
+- **Buscar citas** es un botón aparte que abre la tabla de todas las citas; dice **Cerrar búsqueda** para volver al día.

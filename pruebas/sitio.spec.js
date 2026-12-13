@@ -29,6 +29,10 @@ async function abrir(page, ruta, { colaborador = false, extra = "" } = {}) {
   page.on("pageerror", (e) => errores.push(String(e)));
   await page.route(SUPABASE_CDN, (r) => r.fulfill({ path: path.join(__dirname, "supabase-falso.js"), contentType: "text/javascript" }));
   await page.route(EXCEL_CDN, (r) => r.fulfill({ body: EXCEL_FALSO, contentType: "text/javascript" }));
+  // En Hoy, A quién buscar y Nómina empiezan cerradas; aquí se dejan abiertas para probar su contenido.
+  await page.addInitScript(() => {
+    try { if (!localStorage.getItem("vital.plegables")) localStorage.setItem("vital.plegables", JSON.stringify({ "h-buscar": true, "h-nomina-caja": true })); } catch (e) { /* nada */ }
+  });
   const parametros = [colaborador ? "empleado" : "", extra].filter(Boolean).join("&");
   await page.goto(`/index.html${parametros ? "?" + parametros : ""}#/${ruta}`);
   await expect(page.locator("h1")).toBeVisible();
@@ -971,10 +975,10 @@ test.describe("v19 · Estados de empresa, avisos de pago e invitaciones", () => 
 
 
 test.describe("Diseño La jornada (Hoy)", () => {
-  test("saludo, resumen del día en una frase y citas en la jornada", async ({ page }) => {
+  test("saludo, cifras del día en tarjetas y citas en la jornada", async ({ page }) => {
     await abrir(page, "hoy");
     await expect(page.locator("#h-saludo")).toContainText(/Buen(os|as) (días|tardes|noches)/);
-    await expect(page.locator("#h-cifras")).toContainText("2 citas");
+    await expect(page.locator("#h-cifras .cifra").first()).toContainText("Citas de hoy2");
     await expect(page.locator("#h-citas .jornada-cita")).toHaveCount(2);
   });
 
@@ -1088,7 +1092,6 @@ test.describe("v19 · Diseño La jornada en todas las pantallas", () => {
 
 test("Hoy muestra las cifras del día: lo cobrado y lo que falta por cobrar", async ({ page }) => {
   await abrir(page, "hoy");
-  await expect(page.locator("#h-cifras .resumen-agenda")).toContainText("Cobrado $35.000");
-  await expect(page.locator("#h-cifras .resumen-agenda")).toContainText("Por cobrar $40.000");
+  await expect(page.locator("#h-cifras .cifra")).toHaveText(["Citas de hoy2", "Por atender1", "Cobrado$35.000", "Por cobrar$40.000"]);
 });
 

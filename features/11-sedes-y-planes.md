@@ -124,3 +124,10 @@ Característica: Selector de sede siempre al día
 Estilo «La jornada»: una sola hoja blanca por pantalla, datos en frases (sin «·»), estados en palabras, íconos de línea en vez de emojis y sin etiquetas en MAYÚSCULAS. Colores y tipografías de siempre.
 
 - Una hoja: la lista de sedes a la izquierda y «Agregar una sede» a la derecha (abajo en celular). «Activa» / «Pausada» en palabras.
+
+## Sedes en tarjetas (diciembre 2026)
+
+1. Cada sede es una **tarjeta**: nombre (se cambia tocándolo), estado (Activa / Pausada), personas asignadas y citas del mes.
+2. **Pausar / Activar** y **Cambiar nombre** están en ⋯, con confirmación. Debe quedar al menos una sede activa.
+3. El uso del plan se ve como texto y **barra** ("Tu plan Premium permite 5 sedes activas. Tienes 1.").
+4. **Nueva sede** (arriba) lleva al recuadro **Agregar otra sede** al final, que dice cuántas quedan en el plan. Si se llegó al máximo, el campo y el botón se desactivan y sale el aviso para cambiar de plan.

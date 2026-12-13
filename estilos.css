@@ -1100,3 +1100,85 @@ th,table.interactiva td::before,.cal-semana span,.sus-etiqueta,.firma-producto{t
 /* Mañana y Tarde (1 jornada) del mismo color; Doble (2 jornadas) distinto */
 .turno-pill.manana,.turno-pill.tarde{background:#DCEBFF;color:#123E73}
 .turno-pill.doble{background:#E6DDFB;color:#3B2373}
+/* ---------- Menú agrupado: grupos que se abren de a uno ---------- */
+.grupo-menu{margin-bottom:4px}
+.grupo-boton{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border:0;border-radius:10px;background:transparent;color:inherit;font:600 1rem Nunito,sans-serif;text-align:left;cursor:pointer}
+.grupo-boton:hover{background:rgba(255,255,255,.16)}
+.grupo-boton .ico{opacity:.85}
+.grupo-boton .grupo-flecha{margin-left:auto;transition:transform .15s}
+.grupo-boton[aria-expanded="true"] .grupo-flecha{transform:rotate(180deg)}
+.grupo-menu.con-actual>.grupo-boton{background:rgba(255,255,255,.08)}
+.grupo-hijos{margin:2px 0 4px 18px;padding-left:10px;border-left:2px solid rgba(255,255,255,.22)}
+.lateral nav .grupo-hijos a{padding:8px 10px;font-weight:600;font-size:.95rem;margin-bottom:2px}
+.lateral nav .grupo-hijos a .ico{width:18px;height:18px}
+/* Barra de abajo: solo en celular */
+.barra-inferior{display:none}
+@media (max-width:860px){
+  .menu-movil{display:none}
+  .barra-inferior{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:60;background:var(--marca);color:var(--sobre-marca);
+    padding:6px 4px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -2px 10px rgba(0,0,0,.18)}
+  .barra-inferior a,.barra-inferior button{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border:0;border-radius:10px;
+    background:transparent;color:inherit;text-decoration:none;font:700 .72rem Nunito,sans-serif;cursor:pointer;min-width:0}
+  .barra-inferior a[aria-current="page"],.barra-inferior button[aria-expanded="true"]{background:var(--sobre-marca);color:var(--marca)}
+  .principal{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .lateral.abierta nav{max-height:calc(100vh - 160px);overflow-y:auto}
+}
+@media (prefers-reduced-motion:reduce){ .grupo-boton .grupo-flecha{transition:none} }
+/* ---------- Hoy simplificado (diciembre 2026) ---------- */
+.hoy-cabeza{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin:6px 0 16px}
+.hoy-cabeza>div{flex:1 1 auto;min-width:0}
+.hoy-cabeza .hoy-fecha{margin:4px 0 0}
+.hoy-cabeza>.btn{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.cifras-hoy{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
+.cifra{background:var(--tarjeta);border:1px solid var(--linea);border-radius:14px;padding:12px 16px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.cifra span{color:var(--suave);font-weight:700;font-size:.85rem}
+.cifra b{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:1.5rem;color:var(--tinta);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cifra.marca b{color:var(--marca)}
+.cifra.bien b{color:var(--ok)}
+.hoja-hoy{background:transparent;border:0;border-radius:0;overflow:visible;gap:16px;align-items:start}
+.tarjeta-hoy{background:var(--tarjeta);border:1px solid var(--linea);border-radius:18px;padding:18px 20px}
+.tarjeta-hoy>h2{margin:0 0 10px;font-size:1.15rem}
+.lado-hoy{background:transparent;border:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.tarjeta-plegable{background:var(--tarjeta);border:1px solid var(--linea);border-radius:18px;padding:0}
+.tarjeta-plegable>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 10px;padding:14px 18px;border-radius:18px}
+.tarjeta-plegable>summary::-webkit-details-marker{display:none}
+.tarjeta-plegable>summary:hover{background:var(--realce)}
+.tarjeta-plegable>summary h2{margin:0;font-size:1.1rem;display:flex;align-items:center;gap:6px}
+.tarjeta-plegable>summary .plegable-flecha{grid-column:2;grid-row:1 / span 2;color:var(--suave);transition:transform .15s}
+.tarjeta-plegable[open]>summary .plegable-flecha{transform:rotate(180deg)}
+.plegable-resumen{grid-column:1;grid-row:2;min-width:0;color:var(--suave);font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tarjeta-plegable[open] .plegable-resumen{display:none}
+.plegable-cuerpo{padding:0 18px 16px}
+.tarjeta-plegable .cumples-hoy,.cumples-hoy.tarjeta-plegable{margin:0;border-bottom:1px solid var(--linea)}
+.cumples-hoy.tarjeta-plegable{border:1px solid var(--linea)}
+.tarjeta-plegable .aviso-nomina{margin:0 0 10px}
+@media (max-width:860px){ .hoja-hoy{margin:0} .cifras-hoy{grid-template-columns:repeat(2,minmax(0,1fr))} .tarjeta-hoy{padding:14px 12px} }
+@media (prefers-reduced-motion:reduce){ .tarjeta-plegable>summary .plegable-flecha{transition:none} }
+.agenda-vistas{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.agenda-vistas [aria-pressed="true"]{background:var(--marca);color:var(--sobre-marca);border-color:var(--marca)}
+/* ---------- Sedes en tarjetas (diciembre 2026) ---------- */
+.titulo-con-accion{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.titulo-con-accion>div{flex:1 1 320px;min-width:0}
+.titulo-con-accion>.btn{display:inline-flex;align-items:center;gap:6px}
+.uso-plan{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--tarjeta);border:1px solid var(--linea);border-radius:14px;padding:12px 16px;margin:0 0 16px}
+.uso-barra{flex:1 1 160px;height:8px;background:var(--realce);border-radius:99px;overflow:hidden;min-width:120px}
+.uso-barra>span{display:block;height:100%;background:var(--marca);border-radius:99px}
+.sedes-tarjetas{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.sede-tarjeta{background:var(--tarjeta);border:1px solid var(--linea);border-radius:18px;padding:16px 18px}
+.sede-tarjeta.pausada{opacity:.85;background:var(--fondo)}
+.sede-cabeza{display:flex;align-items:center;gap:8px}
+.sede-cabeza>.ico{color:var(--marca);flex:0 0 auto}
+.sede-cabeza input{flex:1 1 auto;min-width:0;border:1px solid transparent;background:transparent;font:600 1.15rem Fredoka,Nunito,sans-serif;color:var(--tinta);padding:4px 6px;border-radius:8px}
+.sede-cabeza input:hover{border-color:var(--linea)}
+.sede-cabeza input:focus{border-color:var(--marca);background:var(--tarjeta)}
+.sede-tarjeta .etiqueta.gris{background:var(--realce);color:var(--suave)}
+.sede-datos{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;color:var(--suave);font-size:.92rem}
+.sede-datos strong{color:var(--tinta)}
+.sede-nueva{margin-top:16px;border:2px dashed var(--linea);border-radius:18px;padding:16px 18px;background:transparent}
+.sede-nueva h2{display:flex;align-items:center;gap:8px;color:var(--marca)}
+.fila-campo{display:flex;gap:8px;flex-wrap:wrap}
+.fila-campo input{flex:1 1 220px;min-width:0}
+/* Mi perfil → Cambiar mi contraseña */
+.perfil-clave{border-top:1px solid var(--linea);margin-top:16px;padding-top:12px}
+.perfil-clave h3{margin:0 0 8px;font-size:.95rem}
+.perfil-clave form{display:flex;flex-direction:column;gap:4px}

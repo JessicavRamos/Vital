@@ -345,3 +345,11 @@ Característica: Cumpleaños esta semana
 ### Cumpleaños primero en "A quién buscar" (v25)
 
 - En "A quién buscar hoy", las mascotas que cumplen años esta semana van **arriba** (la que cumple más pronto, primero) con su insignia 🎂. El resto sigue en su orden de siempre.
+
+## Hoy simplificado (diciembre 2026)
+
+1. Arriba: saludo, fecha y **un botón principal: Agendar cita** (solo si la persona puede agendar).
+2. Las cifras del día son **4 tarjetas**: Citas de hoy, Por atender, Cobrado y Por cobrar.
+3. A la izquierda, **Citas de hoy**: cada cita tiene **una sola acción visible** (Terminar o Avisar). Recordar por WhatsApp, editar, ver ficha y cancelar están en ⋯.
+4. A la derecha, tarjetas que **se abren y se cierran**: **Cumpleaños esta semana** (abierta), **A quién buscar hoy** (cerrada) y **Nómina** (cerrada; solo administrador y solo si hay avisos). Cerradas muestran una línea de resumen (ej. "Luna (5 días tarde), Simba (10 días tarde)").
+5. Vital **recuerda** cómo dejó cada persona sus tarjetas (en ese navegador).

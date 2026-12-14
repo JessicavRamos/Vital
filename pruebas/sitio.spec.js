@@ -29,6 +29,10 @@ async function abrir(page, ruta, { colaborador = false, extra = "" } = {}) {
   page.on("pageerror", (e) => errores.push(String(e)));
   await page.route(SUPABASE_CDN, (r) => r.fulfill({ path: path.join(__dirname, "supabase-falso.js"), contentType: "text/javascript" }));
   await page.route(EXCEL_CDN, (r) => r.fulfill({ body: EXCEL_FALSO, contentType: "text/javascript" }));
+  // En Hoy, A quién buscar y Nómina empiezan cerradas; aquí se dejan abiertas para probar su contenido.
+  await page.addInitScript(() => {
+    try { if (!localStorage.getItem("vital.plegables")) localStorage.setItem("vital.plegables", JSON.stringify({ "h-buscar": true, "h-nomina-caja": true })); } catch (e) { /* nada */ }
+  });
   const parametros = [colaborador ? "empleado" : "", extra].filter(Boolean).join("&");
   await page.goto(`/index.html${parametros ? "?" + parametros : ""}#/${ruta}`);
   await expect(page.locator("h1")).toBeVisible();
@@ -45,6 +49,78 @@ const abrirFichaEmpresa = async (page, nombre) => {
 };
 
 test.describe("Hoy", () => {
+  test("A quién buscar: listas desplegables de tiempo y servicio, con conteos cruzados", async ({ page }) => {
+    await abrir(page, "hoy", { extra: "variosgrupos" });
+    const tramo = page.locator("#h-tramo"), grupo = page.locator("#h-grupo"), lista = page.locator("#h-pendientes");
+    await expect(tramo.locator("option")).toHaveText(["Todos (4)", "Hasta 30 días (3)", "1 a 3 meses (1)", "Más de 3 meses (0)"]);
+    await expect(tramo).toHaveValue("recientes");
+    await expect(grupo.locator("option")).toHaveText(["Todos (3)", "Antipulgas (0)", "Desparasitación (1)", "Spa (2)"]);
+    await grupo.selectOption("Desparasitación");
+    await expect(lista).toContainText("Rocky");
+    await expect(lista).not.toContainText("Simba");
+    await tramo.selectOption("todos");
+    await grupo.selectOption("Antipulgas");
+    await expect(lista).toContainText("Luna");
+    await expect(lista).toContainText("antipulgas, 40 días tarde");
+    await expect(tramo.locator("option")).toHaveText(["Todos (1)", "Hasta 30 días (0)", "1 a 3 meses (1)", "Más de 3 meses (0)"]);
+    // El buscador respeta el servicio elegido
+    await page.fill("#h-buscar-texto", "Simba");
+    await expect(lista).toContainText("Nadie coincide");
+    await page.fill("#h-buscar-texto", "");
+    await grupo.selectOption("todos");
+    await page.fill("#h-buscar-texto", "Simba");
+    await expect(lista).toContainText("Simba");
+  });
+
+  test("A quién buscar: al tocar WhatsApp se abre el chat y la mascota sale de la lista (con Deshacer)", async ({ page, context }) => {
+    await context.route(/wa\.me|whatsapp\.com/, (r) => r.fulfill({ body: "ok" }));
+    await abrir(page, "hoy");
+    const lista = page.locator("#h-pendientes");
+    await expect(lista).toContainText("Simba");
+    const [chat] = await Promise.all([
+      context.waitForEvent("page"),
+      lista.getByRole("button", { name: "Escribirle por WhatsApp a Ana" }).first().click(),
+    ]);
+    expect(chat.url()).toContain("wa.me/573001234567");
+    await expect(aviso(page)).toContainText("Le escribiste a Ana: Simba salió de la lista hasta su próximo servicio.");
+    await expect(lista).not.toContainText("Simba");
+    await expect(lista).toContainText("Luna");
+    const guardado = await page.evaluate(() => window.__T.pendientes_descartados.map((d) => d.motivo));
+    expect(guardado).toEqual(["whatsapp"]);
+    await expect(page.locator("#h-descartados")).toContainText("Ver los que salieron de la lista (1: 1 por WhatsApp)");
+    await page.check("#h-ver-descartados");
+    await expect(page.locator("#h-descartados")).toContainText("Le escribiste el");
+    await page.locator("#h-descartados").getByRole("button", { name: "Volver a la lista" }).click();
+    await expect(lista).toContainText("Simba");
+  });
+
+  test("A quién buscar: Deshacer después de WhatsApp la devuelve a la lista", async ({ page, context }) => {
+    await context.route(/wa\.me|whatsapp\.com/, (r) => r.fulfill({ body: "ok" }));
+    await abrir(page, "hoy");
+    const lista = page.locator("#h-pendientes");
+    await Promise.all([context.waitForEvent("page"), lista.getByRole("button", { name: "Escribirle por WhatsApp a Ana" }).first().click()]);
+    await expect(lista).not.toContainText("Simba");
+    await aviso(page).getByRole("button", { name: "Deshacer" }).click();
+    await expect(lista).toContainText("Simba");
+  });
+
+  test("A quién buscar: después de escribirle sigue fuera de la lista (no vuelve sola)", async ({ page }) => {
+    await abrir(page, "hoy", { extra: "escritohace8" });
+    await expect(page.locator("#h-pendientes")).toContainText("Simba");
+    await expect(page.locator("#h-pendientes")).not.toContainText("Luna");
+    await expect(page.locator("#h-descartados")).toContainText("1 por WhatsApp");
+  });
+
+  test("A quién buscar: sin el SQL v21 en la base, WhatsApp también la saca (sin motivo)", async ({ page, context }) => {
+    await context.route(/wa\.me|whatsapp\.com/, (r) => r.fulfill({ body: "ok" }));
+    const errores = await abrir(page, "hoy", { extra: "sinv21" });
+    const lista = page.locator("#h-pendientes");
+    await Promise.all([context.waitForEvent("page"), lista.getByRole("button", { name: "Escribirle por WhatsApp a Ana" }).first().click()]);
+    await expect(lista).not.toContainText("Simba");
+    await expect(page.locator("#h-descartados")).toContainText("Ver los que salieron de la lista (1)");
+    expect(errores).toEqual([]);
+  });
+
   test("carga sin errores y muestra las citas del día", async ({ page }) => {
     const errores = await abrir(page, "hoy");
     await expect(page.locator("#h-citas")).toContainText("Luna");
@@ -122,9 +198,42 @@ test.describe("Catálogos (administrador)", () => {
 });
 
 test.describe("Clientes", () => {
-  test("muestra todas las mascotas aunque sean más de 1.000", async ({ page }) => {
+  test("con muchas mascotas muestra de a 50, con el total y 'Ver más'", async ({ page }) => {
     await abrir(page, "clientes", { extra: "muchas" });
-    await expect(page.locator("#c-lista")).toContainText("1203");
+    const lista = page.locator("#c-lista");
+    await expect(lista).toContainText("Mostrando 50 de 1.203 registros");
+    await expect(lista.locator("tbody tr")).toHaveCount(50);
+    await lista.getByRole("button", { name: "Ver 50 más" }).click();
+    await expect(lista).toContainText("Mostrando 100 de 1.203 registros");
+    await expect(lista.locator("tbody tr")).toHaveCount(100);
+    // Solo se piden 50 filas por vez a la base
+    const lecturas = await page.evaluate(() => window.__lecturas.filter((x) => x.t === "mascotas_resumen").map((x) => x.filas));
+    expect(Math.max(...lecturas)).toBeLessThanOrEqual(50);
+  });
+
+  test("la búsqueda la hace la base: encuentra una mascota que no estaba en la primera página", async ({ page }) => {
+    await abrir(page, "clientes", { extra: "muchas" });
+    await expect(page.locator("#c-lista")).toContainText("1.203");
+    await page.fill("#c-buscar", "Extra 1199");
+    await expect(page.locator("#c-lista tbody tr")).toHaveCount(1);
+    await expect(page.locator("#c-lista")).toContainText("Extra 1199");
+    await expect(page.locator("#c-lista")).toContainText("1 registro");
+  });
+
+  test("ordenar y filtrar por columna también lo hace la base, sobre todas las mascotas", async ({ page }) => {
+    await abrir(page, "clientes", { extra: "muchas" });
+    const lista = page.locator("#c-lista");
+    await expect(lista).toContainText("1.203");
+    // Filtro de especie: gato (solo Simba entre 1.203)
+    await lista.locator('select[data-filtro-col="1"]').selectOption("gato");
+    await expect(lista.locator("tbody tr")).toHaveCount(1);
+    await expect(lista).toContainText("Simba");
+    await lista.getByRole("button", { name: "Limpiar filtros" }).click();
+    await expect(lista).toContainText("Mostrando 50 de 1.203");
+    // Orden descendente por mascota: la primera es la última del alfabeto entre TODAS
+    const orden = lista.locator("button.orden", { hasText: "Mascota" });
+    await orden.click(); await expect(lista.locator("tbody tr").first()).toContainText("Extra 0000");
+    await orden.click(); await expect(lista.locator("tbody tr").first()).toContainText("Simba");
   });
 
   test("registrar una visita anterior la guarda con su fecha real", async ({ page }) => {
@@ -178,14 +287,11 @@ test.describe("Videos (oculto)", () => {
 });
 
 test.describe("Reportes", () => {
-  test("descarga el respaldo completo con una hoja por tabla", async ({ page }) => {
+  test("ya no muestra la sección de respaldo de la base de datos", async ({ page }) => {
     await abrir(page, "reportes");
-    await page.getByRole("button", { name: /respaldo completo/ }).click();
-    await expect(aviso(page)).toContainText("Respaldo descargado");
-    const excel = await page.evaluate(() => window.__excel);
-    expect(excel.nombre).toMatch(/^Respaldo_PetGarden_\d{4}-\d{2}-\d{2}\.xlsx$/);
-    expect(excel.hojas[0]).toBe("Contenido");
-    expect(excel.hojas).toEqual(expect.arrayContaining(["clientes", "citas", "servicios", "razas"]));
+    await expect(page.locator("#rep-resultado")).toContainText("hiciste");
+    await expect(page.getByText("Respaldo de la base de datos")).toHaveCount(0);
+    await expect(page.locator("#rep-respaldo")).toHaveCount(0);
   });
 });
 
@@ -273,7 +379,7 @@ test.describe("Suscripción y pagos", () => {
     await expect(page.locator("#s-estado-pago")).toHaveText("Al día");
     await expect(page.locator("#s-estado")).toContainText("Premium");
     await expect(page.locator("#s-desde")).toHaveText("Cliente desde octubre de 2026");
-    await expect(page.locator("#s-plan li.si")).toHaveCount(7);
+    await expect(page.locator("#s-plan li.si")).toHaveCount(8);
     await expect(page.locator("#s-plan li.no")).toHaveCount(0);
     const proximo = await page.evaluate(() => window.__T.pagos[1].proximo_pago);
     await expect(page.locator("#s-proximo")).toHaveText(await page.evaluate((f) => fechaPago(f), proximo));
@@ -869,10 +975,10 @@ test.describe("v19 · Estados de empresa, avisos de pago e invitaciones", () => 
 
 
 test.describe("Diseño La jornada (Hoy)", () => {
-  test("saludo, resumen del día en una frase y citas en la jornada", async ({ page }) => {
+  test("saludo, cifras del día en tarjetas y citas en la jornada", async ({ page }) => {
     await abrir(page, "hoy");
     await expect(page.locator("#h-saludo")).toContainText(/Buen(os|as) (días|tardes|noches)/);
-    await expect(page.locator("#h-resumen")).toContainText("Tienes 2 citas");
+    await expect(page.locator("#h-cifras .cifra").first()).toContainText("Citas de hoy2");
     await expect(page.locator("#h-citas .jornada-cita")).toHaveCount(2);
   });
 
@@ -891,7 +997,9 @@ test.describe("Diseño La jornada (Hoy)", () => {
   test("Agenda: citas con ícono de especie y resumen en una frase", async ({ page }) => {
     await abrir(page, "agenda");
     await expect(page.locator('#lista-agenda .ico-especie[aria-label="perro"]').first()).toBeVisible();
-    await expect(page.locator("#lista-agenda .resumen-agenda")).toContainText("2 citas: 1 pendiente y 1 realizada");
+    await expect(page.locator("#lista-agenda .resumen-agenda")).toContainText("2 citas");
+    await expect(page.locator("#lista-agenda .resumen-agenda")).toContainText("Cobrado $35.000");
+    await expect(page.locator("#lista-agenda .resumen-agenda")).toContainText("Por cobrar $40.000");
     await expect(page.locator("#agenda-titulo")).toContainText("Hoy, ");
   });
 
@@ -981,3 +1089,9 @@ test.describe("v19 · Diseño La jornada en todas las pantallas", () => {
     }
   });
 });
+
+test("Hoy muestra las cifras del día: lo cobrado y lo que falta por cobrar", async ({ page }) => {
+  await abrir(page, "hoy");
+  await expect(page.locator("#h-cifras .cifra")).toHaveText(["Citas de hoy2", "Por atender1", "Cobrado$35.000", "Por cobrar$40.000"]);
+});
+

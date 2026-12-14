@@ -5,9 +5,12 @@
   "scripts": {
     "test": "playwright test",
     "test:ver": "playwright test --headed",
-    "test:reporte": "playwright show-report pruebas/reporte"
+    "test:reporte": "playwright show-report pruebas/reporte",
+    "test:accesibilidad": "playwright test --project=accesibilidad",
+    "test:sitio": "playwright test --project=sitio"
   },
   "devDependencies": {
-    "@playwright/test": "1.56.0"
+    "@playwright/test": "1.56.0",
+    "@axe-core/playwright": "4.10.2"
   }
 }

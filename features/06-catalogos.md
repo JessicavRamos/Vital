@@ -227,3 +227,22 @@ Estilo «La jornada»: una sola hoja blanca por pantalla, datos en frases (sin �
 - «Agregar raza» abre una **ventana** (en el celular ya no ocupa toda la pantalla). Al guardar dice «Persa quedó agregada.»
 - En el celular cada raza es una fila clara: nombre grande, especie con su carita, «Quitar» y los 4 precios en 2 columnas con su nombre encima.
 - La especie se muestra con su carita: «Gato», «Perro».
+
+## Precio bebé (v22)
+
+1. La tabla de razas tiene la columna **Bebé**: el precio del baño mientras la mascota es cachorro. Cada sede tiene el suyo.
+2. "Una mascota es bebé hasta los **6** meses": el administrador lo cambia en Catálogos (de 1 a 24 meses).
+3. Cada mascota puede tener su **fecha de nacimiento** (en su ficha o al agendar). Con ella, Vital muestra su edad y la marca **Bebé**.
+4. Al agendar un **Baño** para una mascota que será bebé el día de la cita, se sugiere el precio Bebé de su raza. Si la raza no lo tiene, se sugiere el normal y se avisa.
+5. Los baños de cuando era bebé no cuentan como su "precio habitual": al crecer se le sugiere el precio de adulto.
+6. Si la base aún no tiene v22, no aparece nada de esto y todo funciona como antes.
+
+
+## Mensajes (v25)
+
+1. Pestaña **Mensajes** con el **mensaje de cumpleaños**, el que se abre al felicitar desde Hoy.
+2. Se pueden usar estas palabras entre llaves, que se llenan solas: {cliente}, {mascota}, {edad}, {cuando}, {negocio}. Al tocarlas se agregan donde está el cursor.
+3. Abajo se ve **Así se verá** con un ejemplo (Luna, de Ana, que cumple 3 años mañana), como burbuja de WhatsApp.
+4. **Guardar mensaje** no deja guardar un mensaje vacío ni una palabra entre llaves que no exista (ej.: "No conozco {perro}").
+5. **Usar el mensaje de Vital** vuelve al mensaje original (se guarda vacío; si Vital lo mejora, le llega a la empresa).
+6. Solo el administrador lo cambia; el colaborador lo ve sin poder editarlo.

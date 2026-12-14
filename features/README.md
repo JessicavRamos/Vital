@@ -17,6 +17,7 @@ Cada archivo describe un módulo con: historia de usuario, reglas de negocio y e
 | 10 | [10-multinegocio.md](10-multinegocio.md) | DALU Vital: varios negocios, invitaciones, enlaces cortos, suscripción y pagos | Administrador / DALU |
 | 11 | [11-sedes-y-planes.md](11-sedes-y-planes.md) | Planes (Esencial, Profesional, Premium), sedes, agenda y precios por sede | Administrador / DALU |
 | 12 | [12-parametrizacion.md](12-parametrizacion.md) | Dónde se cambia cada cosa: panel DALU, administrador, `config.js`, código, base, Supabase, GitHub y respaldos | DALU |
+| 13 | [13-nomina.md](13-nomina.md) | Nómina y turnos: marcación, turnos por sede, calendario, liquidación quincenal y pagos | Todos marcan / solo administrador |
 
 ## Lenguajes y tecnologías
 
@@ -27,7 +28,7 @@ Cada archivo describe un módulo con: historia de usuario, reglas de negocio y e
 | **HTML5** | Estructura del sitio (`index.html`) y de cada pantalla, que se genera desde JavaScript. Usa `<dialog>` para las ventanas emergentes |
 | **CSS3** | Estilos (`estilos.css`): variables de color, Grid, Flexbox, diseño adaptable a celular (media queries) y tema claro/oscuro automático (`prefers-color-scheme`) |
 | **JavaScript (ES2020+)** | Toda la lógica del sitio, sin framework ni compilación: módulos por pantalla, `async/await`, plantillas de texto |
-| **SQL (PostgreSQL)** | Tablas, vistas, permisos por fila (RLS) y consultas de mantenimiento (`sql-v4` a `sql-v17`) |
+| **SQL (PostgreSQL)** | Tablas, vistas, permisos por fila (RLS) y consultas de mantenimiento (`sql-v4` a `sql-v20`) |
 | **PL/pgSQL** | Funciones y disparadores de la base: crear el servicio al terminar una cita, cancelar con registro, roles |
 | **Gherkin (en español)** | Escenarios de estos features (`# language: es`: Característica, Escenario, Dado / Cuando / Entonces) |
 | **Markdown** | Esta documentación |

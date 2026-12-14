@@ -205,7 +205,8 @@ async function cancelarCita(cita, alGuardar) {
 let vistaAgenda = "dia";
 let diaAgenda = null;          // día que se está viendo (AAAA-MM-DD)
 let estadoAgenda = "todas";    // filtro rápido: todas, pendiente, realizada, cancelada
-const VISTAS_AGENDA = { dia: "Día", semana: "7 días", buscar: "Buscar" };
+// Filtro principal: Día o Semana. "Buscar citas" (todas las citas en una tabla) queda como botón aparte.
+const VISTAS_AGENDA = { dia: "Día", semana: "Semana" };
 const ESTADOS_AGENDA = { todas: "Todas", pendiente: "Pendientes", realizada: "Realizadas", cancelada: "Canceladas" };
 
 const precioCita = (c) => (c.estado === "realizada" ? c.precio_cobrado : (c.precio_acordado ?? c.precio));
@@ -285,22 +286,21 @@ function htmlCita(c, conFecha = false) {
   </article>`;
 }
 
-// Resumen del rango en una frase (como en Hoy), en lugar de una franja de cifras.
+// Resumen del día o del rango: cuántas citas hay en cada estado, lo cobrado y lo que falta por cobrar.
+// (Se usa en Agenda y en Hoy.)
 function htmlResumenAgenda(citas) {
   const n = (e) => citas.filter((c) => c.estado === e).length;
   const cobrado = citas.filter((c) => c.estado === "realizada").reduce((s, c) => s + (Number(c.precio_cobrado) || 0), 0);
   const porCobrar = citas.filter((c) => c.estado === "pendiente").reduce((s, c) => s + (Number(c.precio_acordado ?? c.precio) || 0), 0);
-  const activas = citas.length - n("cancelada");
-  if (!citas.length) return "";
-  const partes = [];
-  if (n("pendiente")) partes.push(`${n("pendiente")} ${n("pendiente") === 1 ? "pendiente" : "pendientes"}`);
-  if (n("realizada")) partes.push(`${n("realizada")} ${n("realizada") === 1 ? "realizada" : "realizadas"}`);
-  const lista = partes.length < 2 ? partes.join("") : `${partes[0]} y ${partes[1]}`;
-  let texto = `<strong>${activas} ${activas === 1 ? "cita" : "citas"}</strong>${lista ? `: ${lista}` : ""}`;
-  if (n("cancelada")) texto += ` <span class="suave">(${n("cancelada")} ${n("cancelada") === 1 ? "cancelada" : "canceladas"})</span>`;
-  texto += `. Cobrado <strong>${dinero(cobrado)}</strong>`;
-  if (porCobrar) texto += `, por cobrar <strong>${dinero(porCobrar)}</strong>`;
-  return `<p class="resumen-agenda">${texto}.</p>`;
+  const pl = (k, uno, varios) => `<b>${k}</b> ${k === 1 ? uno : varios}`;
+  return `<div class="resumen-agenda">
+    <span>${pl(citas.length - n("cancelada"), "cita", "citas")}</span>
+    <span>${pl(n("pendiente"), "pendiente", "pendientes")}</span>
+    <span>${pl(n("realizada"), "realizada", "realizadas")}</span>
+    ${n("cancelada") ? `<span class="suave">${pl(n("cancelada"), "cancelada", "canceladas")}</span>` : ""}
+    <span>Cobrado <b>${dinero(cobrado)}</b></span>
+    ${porCobrar ? `<span>Por cobrar <b>${dinero(porCobrar)}</b></span>` : ""}
+  </div>`;
 }
 
 // Lista de un día: activas primero (por hora) y las canceladas recogidas al final.
@@ -429,8 +429,11 @@ PANTALLAS.agenda = {
     const paso = vistaAgenda === "semana" ? 7 : 1;
     return `<div class="agenda-cabecera">
       <h1>Agenda</h1>
-      <div class="segmentado" role="tablist" aria-label="Vista">${Object.entries(VISTAS_AGENDA).map(([clave, texto]) =>
-        `<button type="button" role="tab" aria-selected="${clave === vistaAgenda}" data-vista="${clave}">${texto}</button>`).join("")}</div>
+      <div class="agenda-vistas">
+        <div class="segmentado" role="tablist" aria-label="Vista">${Object.entries(VISTAS_AGENDA).map(([clave, texto]) =>
+          `<button type="button" role="tab" aria-selected="${clave === vistaAgenda}" data-vista="${clave}">${texto}</button>`).join("")}</div>
+        <button type="button" class="btn chico alt" data-vista="buscar" aria-pressed="${vistaAgenda === "buscar"}">${vistaAgenda === "buscar" ? "Cerrar búsqueda" : "Buscar citas"}</button>
+      </div>
     </div>
     <div class="tarjeta hoja-vital">
       ${vistaAgenda === "buscar" ? `<p class="suave">Todas las citas. Filtra por fecha, mascota, dueño, servicio o estado, y ordena con los encabezados.</p>` : `
@@ -450,7 +453,11 @@ PANTALLAS.agenda = {
     </div>`;
   },
   despues: async () => {
-    $$("[data-vista]").forEach((b) => b.addEventListener("click", () => { vistaAgenda = b.dataset.vista; montarPantalla("agenda"); }));
+    $$("[data-vista]").forEach((b) => b.addEventListener("click", () => {
+      // "Cerrar búsqueda" vuelve a la vista de día
+      vistaAgenda = b.dataset.vista === "buscar" && vistaAgenda === "buscar" ? "dia" : b.dataset.vista;
+      montarPantalla("agenda");
+    }));
     $$("[data-mover]").forEach((b) => b.addEventListener("click", () => {
       diaAgenda = b.dataset.mover === "hoy" ? hoyISO() : sumarDias(diaAgenda, Number(b.dataset.mover));
       montarPantalla("agenda");

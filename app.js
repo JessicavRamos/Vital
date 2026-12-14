@@ -33,8 +33,14 @@ const ICONOS = {
   alerta: '<path d="M12 4 2.8 19.5h18.4L12 4z"/><path d="M12 10v4.5M12 17v.01"/>',
   descargar: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
   mas: '<path d="M12 5v14M5 12h14"/>',
+  lineas: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  bajar: '<path d="m6 9 6 6 6-6"/>',
+  tienda: '<path d="M4 10v10h16V10M3 10l1.5-5h15L21 10M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M10 20v-5h4v5"/>',
   no: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   pausa: '<path d="M9 5.5v13M15 5.5v13"/>',
+  nomina: '<rect x="2.5" y="6" width="19" height="13" rx="3"/><path d="M2.5 10.5h19"/><circle cx="16.5" cy="14.8" r="1.4"/><path d="M6 3.5h10"/>',
+  reloj: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  pastel: '<path d="M4 21h16M5 21v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7"/><path d="M5 16c1.2 1 2.3 1 3.5 0s2.3-1 3.5 0 2.3 1 3.5 0 2.3-1 3.5 0M12 12V8.5"/><path d="M12 4.5c.9 1 .9 2.2 0 3-.9-.8-.9-2 0-3Z"/>',
   campana: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15L6 16.5z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
   editar: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
   whatsapp: '<path d="M4 20l1.3-3.9A8 8 0 1 1 12 20a8 8 0 0 1-4-1.1L4 20z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8c-.9-.4-1.6-1.1-2-2l.8-1-1-2L9 9.5z"/>',
@@ -126,9 +132,68 @@ function opcionesHora(seleccionada = "10:00") {
 // El precio sugerido depende de estos tres nombres de servicio. No los renombres.
 const COLUMNA_PRECIO = { "Baño": "precio_bano", "Corte": "precio_corte", "Corte y baño": "precio_corte_bano", "Uñas": "precio_unas" };
 const SERVICIOS_CON_BANO = ["Baño", "Corte y baño"]; // los únicos que pueden ser medicados
-function precioRaza(raza, servicio) {
+// Bebé: si la mascota es bebé y el servicio es Baño, se usa el precio "Bebé" de la raza (si no tiene, el normal).
+function precioRaza(raza, servicio, bebe = false) {
+  if (bebe && servicio === "Baño" && raza && raza.precio_bano_bebe != null) return raza.precio_bano_bebe;
   const columna = COLUMNA_PRECIO[servicio];
   return raza && columna ? (raza[columna] ?? null) : null;
+}
+
+/* ---------- Edad y bebé (v22): es bebé hasta los meses que define la empresa (6 por defecto) ---------- */
+const bebeDisponible = () => !!estado.negocio && "meses_bebe" in estado.negocio; // la base ya tiene v22
+const mesesBebe = () => Number((estado.negocio && estado.negocio.meses_bebe) || 6);
+function mesesEntre(desdeISO, hastaISO) {
+  const [a1, m1, d1] = desdeISO.split("-").map(Number), [a2, m2, d2] = hastaISO.split("-").map(Number);
+  return (a2 - a1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
+}
+const esBebe = (nacimiento, fechaISO = hoyISO()) => !!nacimiento && fechaISO >= nacimiento && mesesEntre(nacimiento, fechaISO) < mesesBebe();
+function textoEdad(nacimiento, fechaISO = hoyISO()) {
+  if (!nacimiento || fechaISO < nacimiento) return "";
+  const meses = mesesEntre(nacimiento, fechaISO);
+  if (meses < 1) { const dias = diasEntre(nacimiento, fechaISO); return `${dias} ${dias === 1 ? "día" : "días"}`; }
+  if (meses < 24) return `${meses} ${meses === 1 ? "mes" : "meses"}`;
+  return `${Math.floor(meses / 12)} años`;
+}
+
+/* ---------- Cumpleaños (v25) ---------- */
+// Próximo cumpleaños desde hoy. Quien nació un 29 de febrero celebra el 28 si el año no es bisiesto (igual que la base).
+function proximoCumple(nacimiento, hoy = hoyISO()) {
+  if (!nacimiento) return null;
+  const [an, mn, dn] = String(nacimiento).slice(0, 10).split("-").map(Number);
+  const enAnio = (a) => {
+    const bisiesto = (a % 4 === 0 && a % 100 !== 0) || a % 400 === 0;
+    const d = mn === 2 && dn === 29 && !bisiesto ? 28 : dn;
+    return `${a}-${String(mn).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  };
+  const anio = Number(hoy.slice(0, 4));
+  const fecha = enAnio(anio) >= hoy ? enAnio(anio) : enAnio(anio + 1);
+  return { fecha, anios: Number(fecha.slice(0, 4)) - an, dias: diasEntre(hoy, fecha) };
+}
+// Cumple esta semana (hoy y los 6 días siguientes), desde el primer año
+const cumpleEstaSemana = (nacimiento) => { const c = proximoCumple(nacimiento); return c && c.anios >= 1 && c.dias <= 6 ? c : null; };
+const textoAnios = (n) => `${n} ${n === 1 ? "año" : "años"}`;
+const textoCuandoCumple = (c) => c.dias === 0 ? "hoy" : c.dias === 1 ? "mañana"
+  : "el " + new Date(c.fecha + "T12:00:00").toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long" }).replace(",", "");
+function htmlEtiquetaCumple(nacimiento) {
+  const c = cumpleEstaSemana(nacimiento);
+  if (!c) return "";
+  const texto = c.dias === 0 ? `¡Hoy cumple ${textoAnios(c.anios)}!` : `Cumple ${textoAnios(c.anios)} ${textoCuandoCumple(c)}`;
+  return ` <span class="etiqueta-cumple">${icono("pastel", { tam: 14 })} ${esc(texto)}</span>`;
+}
+const MENSAJE_CUMPLE_VITAL = `¡Hola, {cliente}!
+
+En {negocio} sabemos que {mascota} cumple {edad} {cuando}, ¡y queremos celebrarlo contigo!
+
+¿Te gustaría agendarle un baño de cumpleaños para que llegue a su día limpio, perfumado y consentido?
+
+¡Un abrazo enorme para {mascota}!`;
+const CAMPOS_MENSAJE_CUMPLE = { cliente: "nombre del cliente", mascota: "nombre de la mascota", edad: "años que cumple", cuando: "hoy, mañana o el día", negocio: "tu negocio" };
+const cumpleDisponible = () => !!estado.negocio && "mensaje_cumpleanos" in estado.negocio; // la base ya tiene v25
+// Llena el mensaje de la empresa (o el de Vital) con los datos de la mascota
+function mensajeCumple(p, plantilla = (estado.negocio && estado.negocio.mensaje_cumpleanos) || MENSAJE_CUMPLE_VITAL) {
+  const c = { fecha: p.cumple, anios: p.anios, dias: p.dias_faltan };
+  const datos = { cliente: primerNombre(p.cliente), mascota: p.mascota, edad: textoAnios(p.anios), cuando: textoCuandoCumple(c), negocio: nombreNegocio() };
+  return plantilla.replace(/\{(\w+)\}/g, (todo, campo) => (campo in datos ? datos[campo] : todo));
 }
 
 // Casilla "baño medicado" con su recargo (+$8.000 / +$16.000 según el tamaño).
@@ -214,6 +279,9 @@ function mensajeError(error) {
   if (/duplicate key|unique constraint/i.test(texto))
     return "Ya existe un registro con ese dato (por ejemplo, otro cliente con ese teléfono o una raza repetida).";
   if (/foreign key/i.test(texto)) return "No se puede completar: este dato está en uso en otro lugar.";
+  // Mensajes que escribimos nosotros en la base con "raise exception" (código P0001, siempre en español
+  // y pensados para la persona) se muestran tal cual. Así cada módulo nuevo no tiene que agregarse a una lista.
+  if (error && error.code === "P0001" && texto && !/[a-z_]+\(|sql|select |relation /i.test(texto)) return texto;
   // Mensajes que escribimos nosotros en la base (en español) se muestran tal cual.
   if (/no tiene una invitación|database error saving new user/i.test(texto))
     return "Ese correo no tiene invitación. Pide al administrador de tu negocio que te invite y vuelve a intentar.";
@@ -293,16 +361,20 @@ function comparar(a, b) {
                 texto: (fila) => lo que se filtra (si no, se usa valor),
                 filtro: "texto" | "lista" | false, ordenable: true|false, clase }]
    fila: (fila) => "<tr>…</tr>"     alPintar: (tbody, filasVisibles) => conectar botones */
-function tablaInteractiva(caja, { id, columnas, filas, fila, alPintar, vacio = "No hay datos para mostrar." }) {
+// remoto (opcional): la base ordena, filtra y entrega de a páginas (para listas que crecen mucho).
+//   { total, alCambiar(st), alVerMas() } — devuelve { actualizar(filas, total) } para repintar solo el cuerpo.
+//   En modo remoto las columnas con filtro "lista" deben traer sus opciones (c.opciones).
+function tablaInteractiva(caja, { id, columnas, filas, fila, alPintar, vacio = "No hay datos para mostrar.", remoto = null }) {
   const st = ESTADO_TABLAS[id] || (ESTADO_TABLAS[id] = { orden: null, dir: 1, filtros: {} });
   const textoDe = (c, r) => sinTildes(c.texto ? c.texto(r) : c.valor ? c.valor(r) : "");
-  const opciones = (c) => [...new Map(filas.map((r) => {
+  const opciones = (c) => c.opciones ? [...new Map(c.opciones.filter(Boolean).map((o) => [sinTildes(o), o])).entries()]
+    : [...new Map(filas.map((r) => {
     const original = String((c.texto ? c.texto(r) : c.valor(r)) ?? "").trim();
     return [sinTildes(original), original];
   }).filter(([clave]) => clave)).entries()].sort((a, b) => comparar(a[1], b[1]));
   // Si un filtro de lista quedó con un valor que ya no existe (por ejemplo, se borró la fila), se limpia.
   columnas.forEach((c, i) => {
-    if (c.filtro === "lista" && st.filtros[i] && !opciones(c).some(([clave]) => clave === st.filtros[i])) delete st.filtros[i];
+    if (c.filtro === "lista" && st.filtros[i] && !remoto && !opciones(c).some(([clave]) => clave === st.filtros[i])) delete st.filtros[i];
   });
 
   caja.innerHTML = `<div class="tabla-scroll"><table class="interactiva">
@@ -319,17 +391,19 @@ function tablaInteractiva(caja, { id, columnas, filas, fila, alPintar, vacio = "
           : ""}</th>`).join("")}</tr></thead>
     <tbody></tbody></table></div>
     <div class="pie-tabla"><p class="suave conteo" aria-live="polite"></p>
-      <button type="button" class="btn chico alt limpiar-filtros" hidden>✕ Limpiar filtros</button></div>`;
+      <button type="button" class="btn chico alt limpiar-filtros" hidden>✕ Limpiar filtros</button></div>
+    ${remoto ? '<button type="button" class="btn alt ver-mas-tabla" hidden>Ver más</button>' : ""}`;
 
   const tbody = $("tbody", caja), conteo = $(".conteo", caja);
+  let total = remoto ? remoto.total : filas.length;
   function pintarCuerpo() {
-    let lista = filas.filter((r) => columnas.every((c, i) => {
+    let lista = remoto ? filas : filas.filter((r) => columnas.every((c, i) => {
       const f = st.filtros[i];
       if (!f) return true;
       if (c.filtro === "fecha") return String(c.dia ? c.dia(r) : c.valor(r) ?? "").slice(0, 10) === f;
       return c.filtro === "lista" ? textoDe(c, r) === f : textoDe(c, r).includes(sinTildes(f));
     }));
-    if (st.orden !== null && columnas[st.orden]) {
+    if (!remoto && st.orden !== null && columnas[st.orden]) {
       const c = columnas[st.orden];
       lista = lista.slice().sort((a, b) => comparar(c.valor(a), c.valor(b)) * st.dir);
     }
@@ -340,9 +414,15 @@ function tablaInteractiva(caja, { id, columnas, filas, fila, alPintar, vacio = "
       if (columnas[i] && columnas[i].titulo) td.dataset.label = columnas[i].titulo;
       td.innerHTML = `<div class="celda">${td.innerHTML}</div>`;
     }));
-    conteo.textContent = lista.length === filas.length
-      ? `${filas.length} ${filas.length === 1 ? "registro" : "registros"}`
-      : `Mostrando ${lista.length} de ${filas.length} registros`;
+    const de = remoto ? total : filas.length;
+    conteo.textContent = lista.length === de
+      ? `${de.toLocaleString("es-CO")} ${de === 1 ? "registro" : "registros"}`
+      : `Mostrando ${lista.length.toLocaleString("es-CO")} de ${de.toLocaleString("es-CO")} registros`;
+    if (remoto) {
+      const verMas = $(".ver-mas-tabla", caja), faltan = de - lista.length;
+      verMas.hidden = faltan <= 0;
+      verMas.textContent = `Ver ${Math.min(faltan, remoto.pagina || 50)} más`;
+    }
     $$("button.orden", caja).forEach((b) => {
       const activa = Number(b.dataset.col) === st.orden;
       b.closest("th").setAttribute("aria-sort", activa ? (st.dir === 1 ? "ascending" : "descending") : "none");
@@ -357,20 +437,38 @@ function tablaInteractiva(caja, { id, columnas, filas, fila, alPintar, vacio = "
     st.filtros = {};
     st.orden = null;
     st.dir = 1;
+    if (remoto) {
+      $$("[data-filtro-col]", caja).forEach((e) => { e.value = ""; });
+      return remoto.alCambiar(st);
+    }
     tablaInteractiva(caja, { id, columnas, filas, fila, alPintar, vacio }); // se vuelve a dibujar con todo vacío
   });
+  const avisarCambio = remoto ? debounce(() => remoto.alCambiar(st), 300) : null;
+  if (remoto) $(".ver-mas-tabla", caja).addEventListener("click", (e) => { e.target.disabled = true; remoto.alVerMas(); });
   $$("button.orden", caja).forEach((b) => b.addEventListener("click", () => {
     const col = Number(b.dataset.col);
     if (st.orden !== col) { st.orden = col; st.dir = 1; }
     else if (st.dir === 1) st.dir = -1;
     else st.orden = null; // tercer clic: sin orden
+    if (remoto) return remoto.alCambiar(st);
     pintarCuerpo();
   }));
   $$("[data-filtro-col]", caja).forEach((entrada) => entrada.addEventListener("input", () => {
     st.filtros[Number(entrada.dataset.filtroCol)] = entrada.value;
+    if (remoto) return avisarCambio();
     pintarCuerpo();
   }));
   pintarCuerpo();
+  return {
+    // Repinta solo el cuerpo (los filtros y su foco se quedan como están)
+    actualizar(nuevas, nuevoTotal) {
+      filas = nuevas;
+      if (nuevoTotal != null) total = nuevoTotal;
+      const verMas = $(".ver-mas-tabla", caja);
+      if (verMas) verMas.disabled = false;
+      pintarCuerpo();
+    },
+  };
 }
 
 // Trae TODAS las filas de una consulta (Supabase entrega máximo 1.000 por vez).
@@ -880,7 +978,7 @@ function cerrarDialogo(id = "dialogo") {
 /* ---------- Estado, logo, usuario, menú y pantallas ---------- */
 const estado = { rol: null, sinRoles: false, sesion: null, usuarioId: null, busqueda: "", agendarPrefill: null,
   logoUrl: null, recuperacion: RECUPERACION, invitado: INVITADO, enPausa: false, negocio: null, esDalu: false,
-  plan: null, sedes: [], sedesMias: [], sede: null, conSedes: false };
+  plan: null, sedes: [], sedesMias: [], sede: null, conSedes: false, vistaNomina: null };
 
 /* ---------- Sedes y plan ---------- */
 // La agenda es de cada sede. Clientes, mascotas e historial son de toda la empresa.
@@ -919,6 +1017,7 @@ function cambiarSede(id) {
   try { localStorage.setItem(claveSede(), String(estado.sede.id)); } catch (error) { /* sin almacenamiento */ }
   aviso(`Estás en ${estado.sede.nombre}.`);
   montarPantalla(claveActual());
+  if (typeof pintarJornada === "function") pintarJornada();
 }
 // Vuelve a dibujar el selector de sede de arriba (al agregar, renombrar o pausar una sede) (B06).
 function refrescarSelectorSede() {
@@ -1027,17 +1126,38 @@ function nombreUsuario() {
 }
 
 function pedirNombre() {
+  const conJornada = typeof jornadaDisponible === "function" && jornadaDisponible();
   abrirDialogo(`<form id="form-nombre">
-    <h2>¿Cómo te llamas?</h2>
-    <p class="suave">Este nombre aparece en la parte de abajo del menú.</p>
-    <label for="n-nombre">Nombre</label>
+    <h2>Mi perfil</h2>
+    ${conJornada ? `<section class="perfil-jornada" aria-label="Mi jornada de hoy">
+      <h3>Mi jornada de hoy</h3><div class="jornada-marcar" data-jornada></div></section>` : ""}
+    <label for="n-nombre">Tu nombre</label>
+    <p class="suave pequeno">Aparece en la parte de abajo del menú.</p>
     <input id="n-nombre" value="${esc(nombreUsuario())}" maxlength="60" required>
     <p id="n-error" class="error" role="alert"></p>
     <div class="acciones">
       <button type="button" class="btn alt" id="n-volver">Volver</button>
       <button type="submit" class="btn">Guardar</button>
-    </div></form>`);
+    </div></form>
+    <section class="perfil-clave" aria-labelledby="c-titulo">
+      <h3 id="c-titulo">Contraseña</h3>
+      <button type="button" class="btn alt chico" id="c-abrir" aria-expanded="false" aria-controls="form-mi-clave">Cambiar mi contraseña</button>
+      <form id="form-mi-clave" hidden novalidate>
+        <label for="c-nueva">Contraseña nueva</label>
+        <input id="c-nueva" type="password" autocomplete="new-password" minlength="6" required>
+        <label for="c-repetir">Escríbela otra vez</label>
+        <input id="c-repetir" type="password" autocomplete="new-password" minlength="6" required>
+        <label class="casilla"><input type="checkbox" id="c-ver"> Mostrar contraseñas</label>
+        <p id="c-error" class="error" role="alert"></p>
+        <div class="acciones">
+          <button type="button" class="btn alt" id="c-cancelar">Cancelar</button>
+          <button type="submit" class="btn">Guardar contraseña</button>
+        </div>
+      </form>
+    </section>`);
   $("#n-volver").addEventListener("click", () => cerrarDialogo());
+  montarCambioDeClave();
+  if (conJornada) pintarJornada();
   $("#form-nombre").addEventListener("submit", async (evento) => {
     evento.preventDefault();
     try {
@@ -1052,6 +1172,50 @@ function pedirNombre() {
   });
 }
 
+// Mi perfil → Cambiar mi contraseña: sin correo, con la sesión abierta.
+function textoErrorClave(error) {
+  const m = String((error && (error.code || "") + " " + (error.message || "")) || "");
+  if (/reauthentication|reauthenticate/i.test(m)) return "Por seguridad, cierra sesión, vuelve a entrar y cambia la contraseña enseguida.";
+  if (/same_password|different from the old/i.test(m)) return "La contraseña nueva debe ser distinta a la que tienes ahora.";
+  if (/weak_password|at least|should contain/i.test(m)) return "Esa contraseña es muy débil. Usa al menos 6 caracteres, mezclando letras y números.";
+  if (/auth session missing|session.not.found|refresh token/i.test(m)) return "Tu sesión se cerró. Vuelve a entrar e inténtalo de nuevo.";
+  return mensajeError(error);
+}
+function montarCambioDeClave() {
+  const abrir = $("#c-abrir"), formulario = $("#form-mi-clave");
+  if (!abrir || !formulario) return;
+  const mostrar = (si) => {
+    formulario.hidden = !si;
+    abrir.hidden = si;
+    abrir.setAttribute("aria-expanded", String(si));
+    if (si) $("#c-nueva").focus();
+    else { formulario.reset(); $("#c-error").textContent = ""; abrir.focus(); }
+  };
+  abrir.addEventListener("click", () => mostrar(true));
+  $("#c-cancelar").addEventListener("click", () => mostrar(false));
+  $("#c-ver").addEventListener("change", (e) => { $("#c-nueva").type = $("#c-repetir").type = e.target.checked ? "text" : "password"; });
+  formulario.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    const caja = $("#c-error"), boton = $("button[type=submit]", formulario);
+    const clave = $("#c-nueva").value, repetida = $("#c-repetir").value;
+    caja.textContent = "";
+    if (clave.length < 6) { caja.textContent = "La contraseña debe tener al menos 6 caracteres."; return; }
+    if (clave !== repetida) { caja.textContent = "Las dos contraseñas no son iguales."; return; }
+    boton.disabled = true;
+    boton.textContent = "Guardando…";
+    try {
+      const { error } = await db.auth.updateUser({ password: clave });
+      if (error) throw error;
+      cerrarDialogo();
+      aviso("Listo: tu contraseña cambió. Úsala la próxima vez que entres.");
+    } catch (error) {
+      caja.textContent = textoErrorClave(error);
+      boton.disabled = false;
+      boton.textContent = "Guardar contraseña";
+    }
+  });
+}
+
 // Videos quedó oculto (su pantalla sigue en videos.js por si algún día se vuelve a usar).
 const MENU = [
   { clave: "hoy", titulo: "Hoy", publica: false },
@@ -1062,9 +1226,24 @@ const MENU = [
   { clave: "catalogos", titulo: "Catálogos", publica: false },
   { clave: "sedes", titulo: "Sedes", publica: false, soloAdmin: true },
   { clave: "usuarios", titulo: "Usuarios", publica: false, soloAdmin: true },
+  { clave: "nomina", titulo: "Nómina", publica: false, soloAdmin: true, modulo: "nomina" },
   { clave: "suscripcion", titulo: "Suscripción", publica: false, soloAdmin: true },
   { clave: "negocios", titulo: "Negocios · DALU", publica: false, soloDalu: true },
 ];
+
+// Menú agrupado: lo diario suelto y lo demás en grupos que se abren de a uno.
+// Si de un grupo solo queda una opción visible (ej. el colaborador), se muestra suelta, sin grupo.
+// Una pantalla nueva entra en un grupo existente: así el menú no crece.
+const MENU_GRUPOS = [
+  { clave: "hoy" },
+  { grupo: "citas", titulo: "Citas", icono: "agenda", hijos: ["agendar", "agenda"] },
+  { clave: "clientes" },
+  { grupo: "equipo", titulo: "Equipo", icono: "usuarios", hijos: ["nomina", "usuarios"] },
+  { grupo: "negocio", titulo: "Mi negocio", icono: "tienda", hijos: ["reportes", "catalogos", "sedes", "suscripcion"] },
+  { clave: "negocios" },
+];
+// Celular: barra de abajo con lo que más se usa; "Más" abre el menú completo.
+const BARRA_INFERIOR = [["hoy", "Hoy"], ["agendar", "Agendar"], ["agenda", "Agenda"], ["clientes", "Clientes"]];
 
 /* ---------- Roles: administrador y empleado ---------- */
 const esAdmin = () => estado.rol === "administrador";
@@ -1104,6 +1283,16 @@ async function cargarRol() {
       estado.plan = negocio && negocio.planes ? negocio.planes : null;
       estado.negocio = negocio ? { id: negocio.id, nombre: negocio.nombre, slug: negocio.slug, estado: negocio.estado || "activo" } : null;
       estado.enPausa = !!negocio && negocio.estado === "pausa";
+      // Hasta qué edad es bebé (v22). Si la base aún no lo tiene, no se muestra nada de bebé.
+      if (estado.negocio) {
+        try {
+          // Mensaje de cumpleaños (v25) en la misma consulta; si la base aún no lo tiene, solo meses_bebe.
+          let r = await db.from("negocios").select("meses_bebe,mensaje_cumpleanos").eq("id", estado.negocio.id).maybeSingle();
+          if (!r.error && r.data) estado.negocio.mensaje_cumpleanos = r.data.mensaje_cumpleanos ?? null;
+          else r = await db.from("negocios").select("meses_bebe").eq("id", estado.negocio.id).maybeSingle();
+          if (!r.error && r.data && r.data.meses_bebe != null) estado.negocio.meses_bebe = r.data.meses_bebe;
+        } catch (e) { /* base sin v22 */ }
+      }
       recordarNegocio(estado.negocio);
     }
     if (error) throw error;
@@ -1290,7 +1479,10 @@ function pedirRecuperacion() {
       caja.textContent = "Si el correo está registrado, te llegará un enlace en unos minutos. Revisa también la carpeta de spam.";
       boton.textContent = "Enviado";
     } catch (error) {
-      caja.textContent = mensajeError(error);
+      const m = String((error && error.message) || "");
+      caja.textContent = /not authorized|rate limit|sending|smtp|email/i.test(m)
+        ? "No pudimos enviarte el correo en este momento. Inténtalo en unos minutos o pídele a tu administrador que te ayude a entrar."
+        : mensajeError(error);
       boton.disabled = false;
       boton.textContent = "Enviar enlace";
     }
@@ -1373,9 +1565,37 @@ function htmlPublico() {
   </div>`;
 }
 
+function htmlEnlaceMenu(m, clave) {
+  return `<a href="#/${m.clave}"${m.clave === clave ? ' aria-current="page"' : ""}>${icono(m.clave)}<span>${esc(m.titulo)}</span></a>`;
+}
+function htmlMenu(clave) {
+  const porClave = (k) => MENU.find((m) => m.clave === k);
+  const enGrupo = new Set(MENU_GRUPOS.flatMap((g) => g.hijos || []));
+  const partes = MENU_GRUPOS.map((g) => {
+    if (!g.grupo) { const m = porClave(g.clave); return m && puedeVer(m) ? htmlEnlaceMenu(m, clave) : ""; }
+    const hijos = g.hijos.map(porClave).filter((m) => m && puedeVer(m));
+    if (!hijos.length) return "";
+    if (hijos.length === 1) return htmlEnlaceMenu(hijos[0], clave);
+    const abierto = hijos.some((m) => m.clave === clave);
+    return `<div class="grupo-menu${abierto ? " con-actual" : ""}">
+      <button type="button" class="grupo-boton" data-grupo="${g.grupo}" aria-expanded="${abierto}" aria-controls="grupo-${g.grupo}">
+        ${icono(g.icono)}<span>${esc(g.titulo)}</span>${icono("bajar", { tam: 16, clase: "ico grupo-flecha" })}</button>
+      <div class="grupo-hijos" id="grupo-${g.grupo}"${abierto ? "" : " hidden"}>${hijos.map((m) => htmlEnlaceMenu(m, clave)).join("")}</div></div>`;
+  });
+  // Pantallas que aún no están en ningún grupo: al final, sueltas (para no perderlas)
+  const sueltas = MENU.filter((m) => !enGrupo.has(m.clave) && !MENU_GRUPOS.some((g) => g.clave === m.clave) && puedeVer(m))
+    .map((m) => htmlEnlaceMenu(m, clave));
+  return partes.join("") + sueltas.join("");
+}
+function htmlBarraInferior(clave) {
+  const accesos = BARRA_INFERIOR.map(([k, t]) => [MENU.find((m) => m.clave === k), t]).filter(([m]) => m && puedeVer(m));
+  return `<nav class="barra-inferior" aria-label="Accesos rápidos">${accesos.map(([m, t]) =>
+    `<a href="#/${m.clave}"${m.clave === clave ? ' aria-current="page"' : ""}>${icono(m.clave, { tam: 22 })}<span>${esc(t)}</span></a>`).join("")}
+    <button type="button" id="barra-mas" aria-controls="menu-secciones" aria-expanded="false">${icono("lineas", { tam: 22 })}<span>Más</span></button></nav>`;
+}
+
 function htmlPanel(clave) {
-  const enlaces = MENU.filter(puedeVer).map((m) =>
-    `<a href="#/${m.clave}"${m.clave === clave ? ' aria-current="page"' : ""}>${icono(m.clave)}<span>${esc(m.titulo)}</span></a>`).join("");
+  const enlaces = htmlMenu(clave);
   const nombre = nombreUsuario();
   return `<div class="app">
     <aside class="lateral">
@@ -1386,7 +1606,7 @@ function htmlPanel(clave) {
       </div>
       <nav aria-label="Secciones" id="menu-secciones">${enlaces}</nav>
       <div class="pie">
-        <button id="perfil" class="usuario" title="Cambiar mi nombre">${icono("usuarios", { tam: 18 })}<span class="usuario-nombre">${nombre ? esc(nombre) : "Escribe tu nombre"}</span>
+        <button id="perfil" class="usuario" title="Mi perfil: mi nombre, mi jornada y mi contraseña">${icono("usuarios", { tam: 18 })}<span class="usuario-nombre">${nombre ? esc(nombre) : "Escribe tu nombre"}</span>
           <span class="rol-usuario">${esc(esAdmin() ? "Administrador" : "Colaborador")}</span></button>
         <button id="salir" class="btn alt">Cerrar sesión</button>
         <p class="firma-producto">${esc(NOMBRE_PRODUCTO)}</p>
@@ -1396,11 +1616,13 @@ function htmlPanel(clave) {
       <div class="barra">
         <input id="buscador" type="search" placeholder="Buscar mascota, dueño o teléfono… (Enter)" aria-label="Búsqueda general">
         ${htmlSelectorSede()}
+        <div id="jornada" class="jornada-marcar" data-jornada aria-live="polite"></div>
         <span class="suave">${esc(fechaLarga())}</span>
       </div>
       ${htmlAvisoPausa()}
       <section id="pantalla" tabindex="-1"></section>
     </div>
+    ${htmlBarraInferior(clave)}
   </div>`;
 }
 
@@ -1472,18 +1694,32 @@ function montarPanel() {
   const selectorSede = $("#sede-actual");
   if (selectorSede) selectorSede.addEventListener("change", () => cambiarSede(selectorSede.value));
   // Celular: el menú se abre y se cierra con el botón ☰
-  const lateral = $(".lateral"), botonMenuMovil = $("#menu-movil");
-  botonMenuMovil.addEventListener("click", () => {
+  const lateral = $(".lateral"), botonMenuMovil = $("#menu-movil"), botonMas = $("#barra-mas");
+  const abrirMenuMovil = () => {
     const abierto = lateral.classList.toggle("abierta");
     botonMenuMovil.setAttribute("aria-expanded", String(abierto));
     botonMenuMovil.setAttribute("aria-label", abierto ? "Cerrar menú" : "Abrir menú");
-  });
+    if (botonMas) botonMas.setAttribute("aria-expanded", String(abierto));
+    if (abierto) window.scrollTo({ top: 0 });
+  };
+  botonMenuMovil.addEventListener("click", abrirMenuMovil);
+  if (botonMas) botonMas.addEventListener("click", abrirMenuMovil);
+  // Grupos del menú: se abre uno a la vez
+  $$(".grupo-boton").forEach((b) => b.addEventListener("click", () => {
+    const abrir = b.getAttribute("aria-expanded") !== "true";
+    $$(".grupo-boton").forEach((otro) => {
+      const si = otro === b && abrir;
+      otro.setAttribute("aria-expanded", String(si));
+      $("#" + otro.getAttribute("aria-controls")).hidden = !si;
+    });
+  }));
   $("#buscador").addEventListener("keydown", (evento) => {
     if (evento.key !== "Enter") return;
     estado.busqueda = evento.target.value.trim();
     if (claveActual() === "clientes") montarPantalla("clientes");
     else location.hash = "#/clientes";
   });
+  if (typeof pintarJornada === "function") pintarJornada();
 }
 
 function pintar() {

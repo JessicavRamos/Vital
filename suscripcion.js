@@ -14,6 +14,7 @@ const BENEFICIOS_PLAN = [
   ["reportes", "Reportes y descarga en Excel"],
   ["respaldo", "Respaldo completo de tu información"],
   ["historia_clinica", "Historia clínica"],
+  ["nomina", "Nómina: marcación de turnos y pago quincenal"],
 ];
 const DIAS_GRACIAS_PAGO = 10; // días después de un pago en los que se muestra "Recibimos tu pago"
 

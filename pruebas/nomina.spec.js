@@ -106,6 +106,17 @@ test.describe("Liquidación de la quincena", () => {
     await expect(page.locator("#nm-resumen")).toContainText("2 personas en esta quincena, por $184.000");
   });
 
+  test("v27: salir antes se descuenta proporcional y sin gracia; cada parte con su valor", async ({ page }) => {
+    await preparar(page);
+    await ir(page, "nomina", "salioantes");
+    const jessica = page.locator(".liquidacion", { hasText: "Jessica" });
+    // 90 de 405 minutos de un Tarde de $38.000 = $8.400; 15 min tarde = 1 bloque de $500
+    await expect(jessica).toContainText("Descuento sugerido (llegadas tarde y salidas antes): $8.900");
+    await jessica.locator(".liq-descuento summary").click();
+    await expect(jessica.locator(".liq-descuento li").first()).toContainText("salió 1 hora y media antes ($8.400)");
+    await expect(jessica.locator(".liq-descuento li").nth(1)).toContainText("llegó 15 minutos tarde ($500)");
+  });
+
   test("v26: cada persona muestra sus días con turno y valor", async ({ page }) => {
     await preparar(page);
     await ir(page, "nomina");

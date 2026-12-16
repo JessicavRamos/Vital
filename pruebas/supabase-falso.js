@@ -159,6 +159,11 @@
   // ?incompleto: Andrés trabajó 1 hora de un turno Mañana en la quincena anterior (menos de la mitad)
   if (location.search.includes("incompleto")) marc("u2", sumar(qAnterior.inicio, 3), "08:00", "09:00", 11, { incompleta: true });
   if (location.search.includes("diadepago")) marc("u1", sumar(qAnterior.inicio, 2), "08:00", "14:15", 11);
+  // ?salioantes (v27): Jessica sale 1 hora y media antes de un Tarde (14:15–21:00, $38.000) y llega 15 min tarde a otro
+  if (location.search.includes("salioantes")) {
+    marc("u1", sumar(qActual.inicio, 1), "14:15", "19:30", 12, { minutos_temprano: 90 });
+    marc("u1", sumar(qActual.inicio, 2), "14:30", "21:00", 12, { minutos_tarde: 15 });
+  }
   // Un pago viejo (para el historial): Andrés, quincena anterior
   if (!location.search.includes("diadepago") && !location.search.includes("sinsalida") && !location.search.includes("incompleto")) {
     T.nomina_pagos.push({ id: 1, negocio_id: 1, usuario_id: "u2", periodo_inicio: qAnterior.inicio, periodo_fin: qAnterior.fin, total: 38000, total_ajustes: 0,
@@ -366,7 +371,18 @@
       });
       const turnos = Object.values(grupos);
       const ajustes = T.nomina_ajustes.filter((a) => a.usuario_id === u && a.fecha >= qz.inicio && a.fecha <= qz.fin);
-      const descuentos = ms.filter((m) => m.salida).map((m) => ({ fecha: m.fecha, tarde: m.minutos_tarde, temprano: m.minutos_temprano, valor: desc(m.minutos_tarde) + desc(m.minutos_temprano) })).filter((x) => x.valor > 0);
+      // v27: llegar tarde = gracia + bloques; salir antes = parte proporcional del turno (redondeada a $100), sin gracia
+      const minDia = (h) => { const [a, b] = String(h).split(":").map(Number); return a * 60 + b; };
+      const descSalida = (m) => {
+        const t = T.turnos.find((x) => x.id === m.turno_id);
+        if (!m.minutos_temprano || !t) return 0;
+        const v = valor(t.id, m.fecha) || 0;
+        return Math.min(v, Math.round((v * m.minutos_temprano) / (minDia(t.hora_fin) - minDia(t.hora_inicio)) / 100) * 100);
+      };
+      const descuentos = ms.filter((m) => m.salida && !m.incompleta).map((m) => {
+        const vt = desc(m.minutos_tarde), vs = descSalida(m);
+        return { fecha: m.fecha, tarde: m.minutos_tarde, temprano: m.minutos_temprano, valor_tarde: vt, valor_temprano: vs, valor: vt + vs };
+      }).filter((x) => x.valor > 0);
       const tt = turnos.reduce((s, x) => s + x.subtotal, 0), ta = ajustes.reduce((s, x) => s + x.valor, 0);
       // Día por día (v26)
       const dias = ms.slice().sort((a, b) => (a.fecha < b.fecha ? -1 : 1)).map((m) => {

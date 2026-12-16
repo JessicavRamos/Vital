@@ -259,10 +259,17 @@ function htmlLiquidacion(f) {
     ? `<ul class="liq-lineas">${l.ajustes.map((a) => `<li><span>${esc(a.nota)} <span class="suave">· ${diaNomina(a.fecha)}</span>
         ${!pagada && !a.automatico ? `<button type="button" class="enlace pequeno" data-quitar-ajuste="${a.id}">Quitar</button>` : ""}</span>
         <span class="${Number(a.valor) < 0 ? "mal" : ""}">${signo(a.valor)}</span></li>`).join("")}</ul>` : "";
+  // v27: cada parte con su valor ("llegó 25 minutos tarde ($1.000) · salió 1 hora y media antes ($8.400)")
+  const partesDescuento = (d) => {
+    const conValor = (v) => (v === undefined || v === null ? "" : ` (${dinero(v)})`);
+    const tarde = d.tarde && (d.valor_tarde === undefined || Number(d.valor_tarde) > 0) ? ` · llegó ${minutosTexto(d.tarde)} tarde${conValor(d.valor_tarde)}` : "";
+    const antes = d.temprano ? ` · salió ${minutosTexto(d.temprano)} antes${conValor(d.valor_temprano)}` : "";
+    return tarde + antes;
+  };
   const descuento = Number(l.descuento_sugerido) > 0
     ? `<details class="liq-descuento"><summary>Descuento sugerido (llegadas tarde y salidas antes): <strong>${dinero(l.descuento_sugerido)}</strong>
         ${pagada ? `<span class="suave">· ${Number(f.pago.descuento_aplicado) > 0 ? "se aplicó" : "no se aplicó"}</span>` : '<span class="suave">· tú decides si se aplica al pagar</span>'}</summary>
-        <ul class="liq-lineas">${l.descuentos.map((d) => `<li><span>${primeraMayuscula(diaNomina(d.fecha))}${d.tarde ? ` · llegó ${minutosTexto(d.tarde)} tarde` : ""}${d.temprano ? ` · salió ${minutosTexto(d.temprano)} antes` : ""}</span>
+        <ul class="liq-lineas">${l.descuentos.map((d) => `<li><span>${primeraMayuscula(diaNomina(d.fecha))}${partesDescuento(d)}</span>
           <span>${dinero(d.valor)}</span></li>`).join("")}</ul></details>` : "";
   // Día por día (v26): cada día en un renglón (se lee bien en el celular):
   //   Martes 2 de diciembre  [Mañana]                      $38.000
@@ -666,11 +673,13 @@ async function vistaTurnos() {
           <div><label for="rg-corte-llegada">Corte de llegada</label><input id="rg-corte-llegada" type="time" value="${esc(cfg.corte_llegada.slice(0, 5))}" required></div>
           <div><label for="rg-corte-salida">Corte de salida</label><input id="rg-corte-salida" type="time" value="${esc(cfg.corte_salida.slice(0, 5))}" required></div>
         </div>
-        <p class="suave">Descuento sugerido por llegar tarde o salir antes (tú decides si se aplica al pagar).</p>
+        <p class="suave">Descuento sugerido (tú decides si se aplica al pagar). <strong>Llegar tarde:</strong> pasados los minutos de gracia,
+          se cobra el valor por cada bloque de minutos. <strong>Salir antes:</strong> sin gracia, se descuenta la parte del turno que no trabajó
+          (ej.: sale 1 hora y media antes de un turno de 6 horas 45 → se descuenta esa parte del valor del turno).</p>
         <div class="dos">
-          <div><label for="rg-gracia">Minutos de gracia</label><input id="rg-gracia" type="number" min="0" max="120" value="${cfg.gracia_min}" required></div>
-          <div><label for="rg-bloque">Cada cuántos minutos</label><input id="rg-bloque" type="number" min="1" max="120" value="${cfg.bloque_min}" required></div>
-          <div><label for="rg-valor">Valor por bloque</label><input id="rg-valor" type="number" min="0" step="100" value="${Number(cfg.valor_bloque)}" required></div>
+          <div><label for="rg-gracia">Minutos de gracia (llegada)</label><input id="rg-gracia" type="number" min="0" max="120" value="${cfg.gracia_min}" required></div>
+          <div><label for="rg-bloque">Cada cuántos minutos (llegada)</label><input id="rg-bloque" type="number" min="1" max="120" value="${cfg.bloque_min}" required></div>
+          <div><label for="rg-valor">Valor por bloque (llegada)</label><input id="rg-valor" type="number" min="0" step="100" value="${Number(cfg.valor_bloque)}" required></div>
           <div><label for="rg-alerta">Alerta desde (minutos tarde)</label><input id="rg-alerta" type="number" min="1" max="600" value="${cfg.alerta_tarde_min}" required></div>
         </div>
         <p id="rg-error" class="error" role="alert"></p>

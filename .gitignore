@@ -12,3 +12,6 @@ coverage/
 test-results/
 pruebas/reporte/
 playwright-report/
+
+# Archivos de trabajo de Claude (no se suben)
+Claude outputs/

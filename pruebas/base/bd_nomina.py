@@ -113,8 +113,8 @@ prueba("L2", "Detalle por sede", ADMIN, DIAS + "select string_agg(e ->> 'sede' |
        ("ok", "Sede Norte Mañana x1, Sede principal Mañana x1, Sede principal Tarde x1, Sede principal Doble x1"))
 prueba("L3", "Valor nuevo desde una fecha: antes 38.000, después 40.000", ADMIN,
        f"insert into turnos_valores (turno_id, valor, desde) values ({TURNO('Mañana')}, 40000, '2026-12-05');\n" + ag(COL, 3, "08:00", "14:15") + ag(COL, 6, "08:00", "14:15") + TOTAL, ("ok", "78000"))
-prueba("L4", "Descuento sugerido: 25 min tarde ($1.000) + 15 min temprano ($500); 10 min no cuenta", ADMIN,
-       ag(COL, 1, "08:25", "14:00") + ag(COL, 2, "08:10", "14:15") + "select liquidacion ->> 'descuento_sugerido' from liquidacion_quincena('2026-12-01');", ("ok", "1500"))
+prueba("L4", "Descuento sugerido (v27): 25 min tarde ($1.000) + 15 min antes de un Mañana de $38.000 (proporcional $1.500); 10 min tarde no cuenta", ADMIN,
+       ag(COL, 1, "08:25", "14:00") + ag(COL, 2, "08:10", "14:15") + "select liquidacion ->> 'descuento_sugerido' from liquidacion_quincena('2026-12-01');", ("ok", "2500"))
 prueba("L5", "El descuento solo se sugiere: el total no lo descuenta", ADMIN, ag(COL, 1, "08:25", "14:15") + TOTAL, ("ok", "38000"))
 prueba("L6", "Ajustes manuales suman y restan", ADMIN, ag(COL, 1, "08:00", "14:15") +
        f"select agregar_ajuste('{COL}', '2026-12-02', 20000, 'Bono') \\g /dev/null\nselect agregar_ajuste('{COL}', '2026-12-02', -5000, 'Préstamo') \\g /dev/null\n" + TOTAL, ("ok", "53000"))
@@ -218,3 +218,17 @@ prueba("D4", "duracion_texto: minutos exactos bajo una hora; cuartos de hora des
        "select string_agg(duracion_texto(m), ' | ') from unnest(array[55, 60, 86, 98, 135]) m;",
        ("ok", "55 minutos | 1 hora | 1 hora y media | 1 hora y 45 | 2 horas y 15"))
 print(sum(r["ok"] for r in RES), "/", len(RES), "pasaron (v26)")
+
+# --- v27: salir antes se descuenta proporcional, sin gracia
+RES.clear()
+DESC = "select string_agg((e ->> 'valor_tarde') || '+' || (e ->> 'valor_temprano'), ', ') from liquidacion_quincena('2026-12-01'), jsonb_array_elements(liquidacion -> 'descuentos') e where e ->> 'fecha' = '2026-12-%02d';"
+prueba("S1", "Tarde 14:15-21:00 ($38.000), sale 19:30: 90 de 405 min = $8.400", ADMIN, ag(COL, 10, "14:15", "19:30", turno=TURNO("Tarde")) + DESC % 10, ("ok", "0+8400"))
+prueba("S2", "Sin gracia: sale 5 min antes de un Doble ($70.000, 720 min) = $500", ADMIN, ag(COL, 11, "09:00", "20:55", turno=TURNO("Doble")) + DESC % 11, ("ok", "0+500"))
+prueba("S3", "Llegar tarde sigue igual: 15 min tarde = 1 bloque $500; salir a tiempo = $0", ADMIN, ag(COL, 12, "14:30", "21:00", turno=TURNO("Tarde")) + DESC % 12, ("ok", "500+0"))
+prueba("S4", "Llegar 10 min tarde no cuenta (gracia)", ADMIN, ag(COL, 13, "14:25", "21:00", turno=TURNO("Tarde")) + "select liquidacion ->> 'descuento_sugerido' from liquidacion_quincena('2026-12-01') where usuario_id = '" + COL + "';", ("ok", "0"))
+prueba("S5", "El descuento nunca pasa del valor del turno", "su", "select descuento_salida(900, " + TURNO("Tarde") + ", '2026-12-10');", ("ok", "38000"))
+prueba("S6", "Sin turno o sin minutos: $0", "su", "select descuento_salida(30, null, '2026-12-10') || '/' || descuento_salida(0, " + TURNO("Tarde") + ", '2026-12-10');", ("ok", "0/0"))
+prueba("S7", "Pagar con descuento usa el nuevo cálculo", ADMIN, ag(COL, 10, "14:15", "19:30", turno=TURNO("Tarde")) +
+       "select (pagar_quincena('" + COL + "', '2026-12-01', 'efectivo', true) ->> 'total');", ("ok", "29600"))
+prueba("S8", "Un usuario no puede llamar descuento_salida directamente", ADMIN, "select descuento_salida(30, 1, '2026-12-10');", ("error", "permission denied"))
+print(sum(r["ok"] for r in RES), "/", len(RES), "pasaron (v27)")

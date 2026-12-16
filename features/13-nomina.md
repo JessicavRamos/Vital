@@ -49,7 +49,11 @@ Base: `sql-v20-nomina.sql`. Pantalla: `nomina.js`.
 ### Liquidación y pago (NOM-08, NOM-09, NOM-15, NOM-16)
 1. Quincenas: del 1 al 15 se paga el 15; del 16 al fin de mes se paga el 1 del mes siguiente.
 2. Un solo pago por persona, con el detalle de turnos por sede. Es un pago por turnos: no incluye seguridad social ni prestaciones.
-3. Descuento sugerido (no se aplica solo): 10 minutos de gracia; desde el minuto 11, $500 por cada 10 minutos completos (25 min tarde = $1.000). Igual para salidas tempranas. Más de 60 minutos tarde es alerta. Todo configurable por empresa.
+3. Descuento sugerido (no se aplica solo):
+   - **Llegar tarde:** 10 minutos de gracia; desde el minuto 11, $500 por cada 10 minutos completos (15 min tarde = $500; 25 min tarde = $1.000). Configurable por empresa.
+   - **Salir antes (v27):** sin gracia y completo: se descuenta la parte del turno que no trabajó = valor del turno × minutos que salió antes ÷ minutos que dura el turno, redondeado a $100 (Tarde 14:15–21:00 de $38.000, sale 7:30 p. m. → 90 de 405 min → $8.400). Nunca más que el valor del turno.
+   - Un turno incompleto sin revisar no suma descuento (ese día no se paga hasta revisarlo).
+   - Más de 60 minutos tarde es alerta.
 4. Ajustes manuales: sumar o restar, con nota obligatoria.
 5. **Ya le pagamos** guarda medio de pago, fecha y quién pagó, y congela la liquidación. Si después se corrige un turno de esa quincena, la diferencia pasa como ajuste automático a la siguiente quincena sin pagar.
 
@@ -112,7 +116,7 @@ Característica: Nómina y turnos
 2. Nómina abre siempre la **quincena actual**: hasta el 15 es Q1; desde el 16, Q2. Si eliges otra, aparece el botón **Ir a la actual**.
 3. El aviso de Hoy "Ver liquidación" abre la quincena que está por pagar (ej.: el 1 de enero abre Q2 diciembre).
 4. Cada persona muestra **Días trabajados**, un día por renglón: arriba el día y el turno resaltado con color (Mañana amarillo, Tarde azul, Doble morado), debajo "Entrada 8:00 a. m. · Salida 2:15 p. m." y, si aplica, cuánto llegó tarde o salió antes; a la derecha el valor del día. Los días sin salida o incompletos dicen eso en lugar del valor.
-5. Debajo del total, en pequeño: **"Descontando llegadas tarde y salidas antes ($1.000): $145.000"**. El descuento sugerido suma las dos cosas (con 10 minutos de gracia, $500 por cada bloque de 10 minutos; se cambia en Turnos → Reglas). Es solo una referencia: se aplica (o no) al pagar.
+5. Debajo del total, en pequeño: **"Descontando llegadas tarde y salidas antes ($1.000): $145.000"**. El descuento sugerido suma las dos cosas (llegar tarde: 10 minutos de gracia y $500 por cada bloque de 10 minutos, se cambia en Turnos → Reglas; salir antes: la parte proporcional del turno, sin gracia, desde v27). Cada día dice cuánto es por cada cosa: "llegó 15 minutos tarde ($500) · salió 1 hora y media antes ($8.400)". Es solo una referencia: se aplica (o no) al pagar.
 6. Los tiempos se leen fácil: menos de una hora en minutos exactos ("55 minutos"); desde una hora, al cuarto de hora más cercano ("1 hora", "1 hora y 15", "1 hora y media", "2 horas"). Ej.: "Llegó 1 hora y media tarde." (antes "Llegó 86 minutos tarde.").
 
 ```gherkin
@@ -140,3 +144,25 @@ Característica: Quincena y detalle por persona
 - El detalle de cada persona se llama **Jornadas trabajadas (N)** y siempre aparece **cerrado** (se abre con un clic). Mañana o Tarde = 1 jornada; Doble = 2. Los días sin salida o incompletos no suman hasta corregirlos y se muestran como "· 1 por revisar".
 - Mañana y Tarde tienen el mismo color; Doble, otro.
 - Las fechas de días en Nómina (alertas, días trabajados, descuentos, ajustes, avisos de Hoy) se escriben así: **"lunes 16 diciembre"**. Ej.: "Miércoles 9 diciembre · Jessica Viviana: Llegó 2 horas tarde."
+
+## Novedades v27: salir antes se descuenta completo (16/12/2026)
+
+```gherkin
+# language: es
+Característica: Descuento por salir antes
+
+  Escenario: Sale antes de terminar el turno
+    Dado que Valentina tiene turno Tarde de 2:15 p. m. a 9:00 p. m. que vale $38.000
+    Cuando sale a las 7:30 p. m.
+    Entonces el descuento sugerido de ese día es $8.400 (90 de 405 minutos)
+    Y el detalle dice "salió 1 hora y media antes ($8.400)"
+
+  Escenario: Salir antes no tiene gracia
+    Dado un turno Doble de $70.000 (12 horas)
+    Cuando sale 5 minutos antes
+    Entonces el descuento sugerido es $500
+
+  Escenario: Llegar tarde sigue con gracia
+    Cuando llega 10 minutos tarde, no hay descuento
+    Y cuando llega 15 minutos tarde, el descuento es $500
+```

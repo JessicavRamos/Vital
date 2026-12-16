@@ -16,6 +16,10 @@ const SOLO_ADMIN = ["reportes", "sedes", "usuarios", "nomina", "suscripcion"];
 // Prepara la página: Supabase y Excel falsos, sin internet, y junta los errores que aparezcan.
 async function preparar(page, opciones = {}) {
   const problemas = [];
+  // Fecha fija (a mitad de quincena) para que las pruebas no dependan del día en que se corren.
+  // Una prueba puede pedir otra con { fecha: "..." } o la real con { fecha: null }.
+  const fecha = opciones.fecha === undefined ? "2026-12-09T10:00:00-05:00" : opciones.fecha;
+  if (fecha) await page.clock.install({ time: new Date(fecha) });
   page.on("pageerror", (e) => problemas.push("pageerror: " + e));
   page.on("console", (m) => { if (m.type() === "error") problemas.push("console: " + m.text()); });
   // Cualquier otra petición externa (fuentes, CDN) se corta para que la prueba no dependa de internet
